@@ -110,8 +110,16 @@ module ::DiscourseWinterSnow
       system_user = Discourse.system_user
       return unless system_user
 
-      File.open(path, "rb") do |file|
-        upload = UploadCreator.new(file, File.basename(path), type: "badge_image").create_for(system_user.id)
+      # Copy to a Tempfile because Discourse's UploadCreator may move/unlink the passed file
+      require "fileutils"
+      require "tempfile"
+      ext = File.extname(path)
+      tmp = Tempfile.new(["winter-snow-badge", ext])
+      begin
+        tmp.binmode
+        FileUtils.cp(path, tmp.path)
+        tmp.rewind
+        upload = UploadCreator.new(tmp, File.basename(path), type: "badge_image").create_for(system_user.id)
         if upload&.persisted?
           badge.update!(image_upload_id: upload.id)
         elsif defined?(Rails)
@@ -119,6 +127,9 @@ module ::DiscourseWinterSnow
             "[discourse-winter-snow] Failed to upload badge image #{File.basename(path)}: #{upload&.errors&.full_messages&.join(', ')}",
           )
         end
+      ensure
+        tmp.close
+        tmp.unlink
       end
     rescue => e
       Rails.logger.warn("[discourse-winter-snow] Failed to attach badge image: #{e.message}") if defined?(Rails)
