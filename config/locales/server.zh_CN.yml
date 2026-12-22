@@ -1,0 +1,28 @@
+zh_CN:
+  site_settings:
+    winter_snow_enabled: "启用冬日飘雪彩蛋与冬季徽章"
+    winter_snow_active_months: "生效月份（1-12，逗号分隔，如 11,12,1,2）；留空则全年测试生效"
+    winter_snow_skip_pinned_topics: "跳过置顶话题，优先落到用户自己的普通话题或回复话题上"
+    winter_snow_snowflake_density: "桌面端普通小雪的飘雪数量（12-90）"
+    winter_snow_enable_replay_button: "在已登录用户头像菜单中添加「再次下雪」视觉重温入口（不计入徽章）"
+    winter_snow_blizzard_chance_percent: "登录用户每日触发暴雪的服务端概率百分比（0-100，默认 1%）"
+    winter_snow_sweeps_for_keeper_badge: "同一冬季累计扫雪多少天可获得「冬日守雪人」徽章（默认 5 天）"
+    winter_snow_min_dwell_seconds: "防作弊：打开首页到提交扫雪的最短间隔秒数（默认 3 秒）"
+    winter_snow_min_trust_level: "获得冬季徽章所需的最低信任等级（0-4）"
+    winter_snow_timezone: "服务端判定每日重置边界的 IANA 时区（如 Asia/Shanghai、UTC）"
+    winter_snow_secret_salt: "可选额外密钥盐，用于服务端暴雪 HMAC 抽签与扫雪签名（留空自动使用站点密钥）"
+    winter_snow_test_force_weather: "测试机专用覆盖：强制所有登录用户触发 light 或 blizzard（生产环境请留空）"
+  winter_snow:
+    badges:
+      first_sweep:
+        name: "初雪扫雪者"
+        description: "首次发现冬日彩蛋并清扫了积雪"
+        long_description: "在冬季访问社区首页时发现了飘雪彩蛋，并亲手清扫了积雪。"
+      snow_keeper:
+        name: "冬日守雪人"
+        description: "同一冬季累计 5 天完成扫雪"
+        long_description: "在整个冬季累计 5 个不同日期回到社区并清扫积雪。"
+      blizzard_survivor:
+        name: "暴雪亲历者"
+        description: "遭遇并清扫了每日仅 1% 概率的稀有暴雪"
+        long_description: "在每日 1% 概率的冬季暴雪中亲手扫清了整页积雪。"

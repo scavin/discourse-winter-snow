@@ -1,0 +1,46 @@
+plugins:
+  winter_snow_enabled:
+    default: true
+    client: true
+  winter_snow_active_months:
+    default: "11,12,1,2"
+    client: true
+  winter_snow_skip_pinned_topics:
+    default: true
+    client: true
+  winter_snow_snowflake_density:
+    default: 34
+    min: 12
+    max: 90
+    client: true
+  winter_snow_enable_replay_button:
+    default: true
+    client: true
+  winter_snow_blizzard_chance_percent:
+    default: 1
+    min: 0
+    max: 100
+  winter_snow_sweeps_for_keeper_badge:
+    default: 5
+    min: 1
+    max: 90
+  winter_snow_min_dwell_seconds:
+    default: 3
+    min: 1
+    max: 30
+  winter_snow_min_trust_level:
+    default: 0
+    min: 0
+    max: 4
+  winter_snow_timezone:
+    default: "Asia/Shanghai"
+  winter_snow_secret_salt:
+    default: ""
+    secret: true
+  winter_snow_test_force_weather:
+    default: ""
+    type: enum
+    choices:
+      - ""
+      - "light"
+      - "blizzard"

@@ -1,0 +1,225 @@
+// Discourse Winter First Snow — Styles (Easter-Egg Edition)
+
+#d-winter-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+// Blizzard frost vignette creeping softly along screen edges (never blocks clicks)
+#d-winter-snow-frost {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9997;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(219, 239, 255, 0) 56%,
+    rgba(186, 224, 255, 0.22) 84%,
+    rgba(224, 242, 254, 0.44) 100%
+  );
+  box-shadow: inset 0 0 68px rgba(147, 197, 253, 0.34);
+
+  .d-winter-snow--dark & {
+    background: radial-gradient(
+      ellipse at center,
+      rgba(15, 23, 42, 0) 54%,
+      rgba(147, 197, 253, 0.14) 84%,
+      rgba(186, 230, 253, 0.28) 100%
+    );
+    box-shadow: inset 0 0 80px rgba(125, 211, 252, 0.28);
+  }
+
+  &.is-active {
+    opacity: 1;
+  }
+}
+
+.d-winter-snow-host {
+  position: relative;
+}
+
+// Overlay aligned flush to target topic row (ground = row's bottom border line)
+.d-winter-snow-ledge {
+  position: absolute;
+  pointer-events: none;
+  z-index: 12;
+  transition: opacity 0.45s ease;
+
+  &.d-winter-snow-ledge--direct {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 100%;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  &.is-sweeping {
+    opacity: 0;
+  }
+}
+
+.topic-list-item.d-winter-snow-target {
+  transition: background-color 0.5s ease;
+
+  &.d-winter-snow-target--own {
+    background-color: rgba(255, 248, 231, 0.28);
+
+    .d-winter-snow--dark & {
+      background-color: rgba(251, 191, 36, 0.05);
+    }
+  }
+
+  &.d-winter-snow-target--replied {
+    background-color: rgba(235, 247, 255, 0.3);
+
+    .d-winter-snow--dark & {
+      background-color: rgba(125, 211, 252, 0.05);
+    }
+  }
+
+  &.d-winter-snow-target--melted {
+    background-color: transparent;
+  }
+}
+
+.d-winter-snow-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75em;
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: middle;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.55s ease, transform 0.55s ease;
+
+  &.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  &.is-hiding {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+
+  &--own {
+    background: rgba(254, 243, 199, 0.88);
+    color: #92400e;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+
+    .d-winter-snow--dark & {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.28);
+    }
+  }
+
+  &--replied {
+    background: rgba(224, 242, 254, 0.9);
+    color: #075985;
+    border: 1px solid rgba(56, 189, 248, 0.32);
+
+    .d-winter-snow--dark & {
+      background: rgba(56, 189, 248, 0.15);
+      color: #bae6fd;
+      border-color: rgba(125, 211, 252, 0.28);
+    }
+  }
+}
+
+// Persistent bottom-left viewport granular snowbank (fixed to viewport floor)
+#d-winter-snow-drift {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: min(380px, 68vw);
+  height: 108px;
+  z-index: 9998;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  // Silent Easter-egg click zone (no visual hint or cursor change)
+  .d-winter-snow-drift__hit {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 82%;
+    height: 76px;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    cursor: default;
+    pointer-events: auto;
+    border-top-right-radius: 999px;
+  }
+
+  &.is-sweeping {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+#d-winter-snow-toggle {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 9998;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: var(--secondary, #ffffff);
+  color: var(--primary-medium, #64748b);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  cursor: pointer;
+  opacity: 0.48;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease,
+    border-color 0.2s ease;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    transform: translateY(-1px) rotate(18deg);
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #d-winter-snow-canvas,
+  #d-winter-snow-drift,
+  .d-winter-snow-ledge,
+  .d-winter-snow-badge {
+    display: none !important;
+  }
+}
