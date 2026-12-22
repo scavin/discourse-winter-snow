@@ -9,6 +9,7 @@ module ::DiscourseWinterSnow
         badge_type: :bronze,
         icon: "snowflake",
         image_file: "first_sweep_bronze.png",
+        setting_key: :winter_snow_first_sweep_badge_id,
         default_name: "初雪扫雪者",
         default_description: "首次发现冬日彩蛋并清扫了积雪",
         default_long_description: "在冬季访问社区首页时发现了飘雪彩蛋，并亲手清扫了积雪。",
@@ -17,6 +18,7 @@ module ::DiscourseWinterSnow
         badge_type: :silver,
         icon: "snowflake",
         image_file: "snow_keeper_silver.png",
+        setting_key: :winter_snow_snow_keeper_badge_id,
         default_name: "冬日守雪人",
         default_description: "同一冬季累计 5 天完成扫雪",
         default_long_description: "在整个冬季累计 5 个不同日期回到社区并清扫积雪。",
@@ -25,6 +27,7 @@ module ::DiscourseWinterSnow
         badge_type: :gold,
         icon: "wind",
         image_file: "blizzard_survivor_gold.png",
+        setting_key: :winter_snow_blizzard_badge_id,
         default_name: "暴雪亲历者",
         default_description: "遭遇并清扫了每日仅 1% 概率的稀有暴雪",
         default_long_description: "在每日 1% 概率的冬季暴雪中亲手扫清了整页积雪。",
@@ -37,13 +40,28 @@ module ::DiscourseWinterSnow
       changed = false
 
       BADGE_SPECS.each do |key, spec|
-        badge = find_badge_by_key(key, stored, spec)
+        configured_id = configured_badge_id(spec)
+        custom_override = false
+
+        badge =
+          if configured_id > 0
+            found = Badge.find_by(id: configured_id)
+            custom_override = !found.nil? && stored[key].to_i > 0 && found.id != stored[key].to_i
+            found
+          end
+
+        badge ||= find_badge_by_key(key, stored, spec)
+        created = false
         unless badge
           badge = create_badge!(key, spec)
+          created = true
         end
 
         if badge
-          ensure_badge_image!(badge, spec, force: force_images)
+          # Attach bundled PNG for plugin-managed badges (never overwrite an admin's manually overridden badge)
+          ensure_badge_image!(badge, spec, force: force_images) if created || !custom_override || force_images
+          sync_setting_badge_id!(spec, badge.id) if configured_id == 0
+
           if stored[key].to_i != badge.id
             stored[key] = badge.id
             changed = true
@@ -53,6 +71,26 @@ module ::DiscourseWinterSnow
 
       PluginStore.set(STORE_NAMESPACE, STORE_KEY, stored) if changed
       stored
+    end
+
+    def self.configured_badge_id(spec)
+      setting_key = spec[:setting_key]
+      return 0 unless setting_key && defined?(SiteSetting) && SiteSetting.respond_to?(setting_key)
+
+      SiteSetting.public_send(setting_key).to_i
+    rescue
+      0
+    end
+
+    def self.sync_setting_badge_id!(spec, badge_id)
+      setting_key = spec[:setting_key]
+      setter = :"#{setting_key}="
+      return unless setting_key && badge_id.to_i > 0
+      return unless defined?(SiteSetting) && SiteSetting.respond_to?(setter)
+
+      SiteSetting.public_send(setter, badge_id.to_i)
+    rescue => e
+      Rails.logger.warn("[discourse-winter-snow] Could not sync #{setting_key}: #{e.message}") if defined?(Rails)
     end
 
     def self.badge_image_path(spec)

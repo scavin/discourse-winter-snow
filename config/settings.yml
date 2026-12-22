@@ -46,3 +46,12 @@ plugins:
       - ""
       - "light"
       - "blizzard"
+  winter_snow_first_sweep_badge_id:
+    default: 0
+    min: 0
+  winter_snow_snow_keeper_badge_id:
+    default: 0
+    min: 0
+  winter_snow_blizzard_badge_id:
+    default: 0
+    min: 0

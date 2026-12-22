@@ -13,6 +13,9 @@ zh_CN:
     winter_snow_timezone: "兜底 IANA 时区：当用户未设置个人时区、匿名游客访问或关闭个人时区开关时使用（如 UTC、Asia/Shanghai、America/New_York）"
     winter_snow_secret_salt: "可选额外密钥盐，用于服务端暴雪 HMAC 抽签与扫雪签名（留空自动使用站点密钥）"
     winter_snow_test_force_weather: "测试机专用覆盖：强制所有登录用户触发 light 或 blizzard（生产环境请留空）"
+    winter_snow_first_sweep_badge_id: "「初雪扫雪者（铜）」关联的徽章 ID（设为 0 时自动创建并回填，填入已有徽章 ID 可直接改绑）"
+    winter_snow_snow_keeper_badge_id: "「冬日守雪人（银）」关联的徽章 ID（设为 0 时自动创建并回填，填入已有徽章 ID 可直接改绑）"
+    winter_snow_blizzard_badge_id: "「暴雪亲历者（金）」关联的徽章 ID（设为 0 时自动创建并回填，填入已有徽章 ID 可直接改绑）"
   winter_snow:
     badges:
       first_sweep:

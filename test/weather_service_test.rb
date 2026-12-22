@@ -288,6 +288,7 @@ class WeatherServiceTest < Minitest::Test
       path = DiscourseWinterSnow::BadgeManager.badge_image_path(spec)
       refute_nil path
       assert File.exist?(path), "Expected bundled badge image at #{path}"
+      refute_nil spec[:setting_key]
     end
   end
 

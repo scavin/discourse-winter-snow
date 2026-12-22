@@ -117,6 +117,9 @@ volumes:
 | `winter_snow_timezone` | `UTC` | 兜底时区（用户未设置个人时区、匿名游客或关闭个人时区开关时生效） | `Asia/Shanghai` 或 `UTC` | 国际站保持 `UTC`，国内站可设为 `Asia/Shanghai` |
 | `winter_snow_secret_salt` | `""` | 可选额外密钥盐（留空默认混合站点 `secret_key_base`） | 留空即可 | 可填随机字符串 |
 | `winter_snow_test_force_weather` | `""` | 测试专用强制天气：`""` / `light` / `blizzard` | 测暴雪时设为 `blizzard` | **务必留空** |
+| `winter_snow_first_sweep_badge_id` | `0`（自动回填） | 「初雪扫雪者」关联徽章 ID（首次启动自动创建并回填，可改绑已有徽章 ID） | 自动回填即可 | 自动回填或填自定义徽章 ID |
+| `winter_snow_snow_keeper_badge_id` | `0`（自动回填） | 「冬日守雪人」关联徽章 ID（首次启动自动创建并回填，可改绑已有徽章 ID） | 自动回填即可 | 自动回填或填自定义徽章 ID |
+| `winter_snow_blizzard_badge_id` | `0`（自动回填） | 「暴雪亲历者」关联徽章 ID（首次启动自动创建并回填，可改绑已有徽章 ID） | 自动回填即可 | 自动回填或填自定义徽章 ID |
 
 ---
 

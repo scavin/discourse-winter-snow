@@ -13,6 +13,9 @@ en:
     winter_snow_timezone: "Fallback IANA timezone when user timezone is unset, for anonymous guests, or when per-user timezone is disabled (e.g. UTC, Asia/Shanghai, America/New_York)"
     winter_snow_secret_salt: "Optional extra secret salt mixed into HMAC blizzard rolls and sweep tokens (defaults to Rails secret_key_base)"
     winter_snow_test_force_weather: "QA override: force all logged-in users to receive 'light' or 'blizzard' (leave blank in production)"
+    winter_snow_first_sweep_badge_id: "Badge ID for 'First Snow Sweeper' (Bronze). Set to 0 to auto-create and link automatically, or enter an existing badge ID to override."
+    winter_snow_snow_keeper_badge_id: "Badge ID for 'Winter Snow Keeper' (Silver). Set to 0 to auto-create and link automatically, or enter an existing badge ID to override."
+    winter_snow_blizzard_badge_id: "Badge ID for 'Blizzard Survivor' (Gold). Set to 0 to auto-create and link automatically, or enter an existing badge ID to override."
   winter_snow:
     badges:
       first_sweep:
