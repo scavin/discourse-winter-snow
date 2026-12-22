@@ -97,7 +97,7 @@ module ::DiscourseWinterSnow
       file = spec[:image_file]
       return nil unless file
 
-      File.expand_path("../../assets/images/badges/#{file}", __dir__)
+      File.expand_path("../../data/badges/#{file}", __dir__)
     end
 
     def self.ensure_badge_image!(badge, spec, force: false)
