@@ -105,7 +105,7 @@ volumes:
 | 配置项 | 默认值 | 说明 | 测试机建议 | 生产建议 |
 | :--- | :--- | :--- | :--- | :--- |
 | `winter_snow_enabled` | `true` | 总开关 | `true` | `true` |
-| `winter_snow_active_months` | `11,12,1,2` | 生效月份（逗号分隔，**留空则全年开启**） | 非冬季测试时留空 | `11,12,1,2` |
+| `winter_snow_active_dates` | `12-20..02-10` | 生效日期范围（`MM-DD..MM-DD`，支持跨年，**留空则全年开启**） | 非冬季测试时留空 | `12-20..02-10` |
 | `winter_snow_skip_pinned_topics` | `true` | 跳过置顶话题，优先落到用户自己的普通话题/回复 | `true` | `true` |
 | `winter_snow_snowflake_density` | `34` | 桌面端普通小雪同时飘落数量（12–90） | `34` | `30–40` |
 | `winter_snow_enable_replay_button` | `true` | 已登录用户头像菜单显示「再次下雪」重温按钮 | `true` | `true` |
@@ -113,7 +113,8 @@ volumes:
 | `winter_snow_sweeps_for_keeper_badge` | `5` | 同一冬季累计扫雪多少天发放「冬日守雪人」徽章 | 测试时可临时改为 `1` | `5` |
 | `winter_snow_min_dwell_seconds` | `3` | 防作弊：打开首页到扫雪提交的最短停留秒数 | `3` | `3–5` |
 | `winter_snow_min_trust_level` | `0` | 可累计扫雪与获徽章的最低信任等级（0–4） | `0` | 按社区防小号需要设 `0` 或 `1` |
-| `winter_snow_timezone` | `Asia/Shanghai` | 服务端判定“每日重置”的时区 | `Asia/Shanghai` | 按社区主体时区配置 |
+| `winter_snow_use_user_timezone` | `true` | 优先使用每位登录用户的 Discourse 个人默认时区（支持全球用户本地午夜 0 点重置，内置防切换时区刷天冷却） | `true` | `true` |
+| `winter_snow_timezone` | `UTC` | 兜底时区（用户未设置个人时区、匿名游客或关闭个人时区开关时生效） | `Asia/Shanghai` 或 `UTC` | 国际站保持 `UTC`，国内站可设为 `Asia/Shanghai` |
 | `winter_snow_secret_salt` | `""` | 可选额外密钥盐（留空默认混合站点 `secret_key_base`） | 留空即可 | 可填随机字符串 |
 | `winter_snow_test_force_weather` | `""` | 测试专用强制天气：`""` / `light` / `blizzard` | 测暴雪时设为 `blizzard` | **务必留空** |
 
@@ -127,7 +128,7 @@ volumes:
    - 打开 **管理 → 徽章（Badges）**，确认存在 **初雪扫雪者**（铜）、**冬日守雪人**（银）、**暴雪亲历者**（金）。
    - 如需微调名称或文案，直接在后台编辑保存即可（插件通过 ID 关联，改名不影响发放）。
 2. **验收普通小雪与目标定位（已登录）**
-   - 用普通账号打开首页（确保 `winter_snow_active_months` 包含当前月或已留空）。
+   - 用普通账号打开首页（确保 `winter_snow_active_dates` 包含当前日期或已留空）。
    - 确认雪花从顶部自然飘落，无任何“点击扫雪”提示文字，细雪在目标话题底线上方由薄变厚慢慢累积。
    - **停留至少 3 秒后**点击积雪行：雪花爆散消散、停止飘雪，且收到 Discourse 系统通知获得 **「初雪扫雪者」** 徽章。
    - 再次刷新首页：当天不再自动下雪。
@@ -168,9 +169,9 @@ end
 > [!WARNING]
 > **正式上线前检查清单**
 > 1. 将 `winter_snow_test_force_weather` **清空**（恢复 1% 服务端 HMAC 抽签）。
-> 2. 将 `winter_snow_active_months` 设回 `11,12,1,2`。
+> 2. 将 `winter_snow_active_dates` 设回 `12-20..02-10`。
 > 3. 将 `winter_snow_sweeps_for_keeper_badge` 设回 `5`。
-> 4. 确认 `winter_snow_timezone` 与论坛所在时区一致。
+> 4. 确认 `winter_snow_use_user_timezone`（推荐 `true`）与兜底时区 `winter_snow_timezone` 符合社区需要。
 
 ---
 
@@ -178,7 +179,7 @@ end
 
 | 现象 | 可能原因 | 排查方式 |
 | :--- | :--- | :--- |
-| 打开首页完全没下雪 | ① 不在 `winter_snow_active_months` 月份内；② 当天已扫过雪；③ 系统开启了“减弱动态效果” | 在浏览器直接访问 `/winter-snow/status.json` 查看 `active` 与 `should_snow` 字段；检查系统无障碍 `prefers-reduced-motion` 设置 |
+| 打开首页完全没下雪 | ① 不在 `winter_snow_active_dates` 生效日期范围内（默认 12-20..02-10）；② 当天已扫过雪；③ 系统开启了“减弱动态效果” | 在浏览器直接访问 `/winter-snow/status.json` 查看 `active` 与 `should_snow` 字段；检查系统无障碍 `prefers-reduced-motion` 设置 |
 | 扫雪后没收到徽章 | ① 停留不足 `winter_snow_min_dwell_seconds`（默认 3 秒）；② 通过头像菜单「再次下雪」触发；③ 账号信任等级低于门槛或未激活 | 打开浏览器 Network 查看 `POST /winter-snow/sweep.json` 返回体中的 `reason` 或 `granted_badges` |
 | 头像菜单没看到雪花图标 | 插件添加后未完成资产重建或未刷新前端缓存 | Docker 版确认已执行 `./launcher rebuild app`；浏览器强刷（`Cmd/Ctrl + Shift + R`） |
 | 后台修改了徽章名称后还能发吗？ | 可以 | 插件将 3 枚徽章的 ID 缓存在 `PluginStore("discourse_winter_snow", "badge_ids")` 中，改名、改描述、改图标均不影响自动发放 |

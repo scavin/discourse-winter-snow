@@ -94,57 +94,6 @@
   }
 }
 
-.d-winter-snow-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.75em;
-  font-weight: 500;
-  line-height: 1.4;
-  vertical-align: middle;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(-2px);
-  transition: opacity 0.55s ease, transform 0.55s ease;
-
-  &.is-visible {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  &.is-hiding {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-
-  &--own {
-    background: rgba(254, 243, 199, 0.88);
-    color: #92400e;
-    border: 1px solid rgba(245, 158, 11, 0.3);
-
-    .d-winter-snow--dark & {
-      background: rgba(245, 158, 11, 0.16);
-      color: #fde68a;
-      border-color: rgba(251, 191, 36, 0.28);
-    }
-  }
-
-  &--replied {
-    background: rgba(224, 242, 254, 0.9);
-    color: #075985;
-    border: 1px solid rgba(56, 189, 248, 0.32);
-
-    .d-winter-snow--dark & {
-      background: rgba(56, 189, 248, 0.15);
-      color: #bae6fd;
-      border-color: rgba(125, 211, 252, 0.28);
-    }
-  }
-}
-
 // Persistent bottom-left viewport granular snowbank (fixed to viewport floor)
 #d-winter-snow-drift {
   position: fixed;
@@ -185,41 +134,11 @@
   }
 }
 
-#d-winter-snow-toggle {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 9998;
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  background: var(--secondary, #ffffff);
-  color: var(--primary-medium, #64748b);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  cursor: pointer;
-  opacity: 0.48;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
-  transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease,
-    border-color 0.2s ease;
-
-  &:hover,
-  &:focus-visible {
-    opacity: 1;
-    transform: translateY(-1px) rotate(18deg);
-    color: #38bdf8;
-    border-color: rgba(56, 189, 248, 0.55);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   #d-winter-snow-canvas,
+  #d-winter-snow-frost,
   #d-winter-snow-drift,
-  .d-winter-snow-ledge,
-  .d-winter-snow-badge {
+  .d-winter-snow-ledge {
     display: none !important;
   }
 }

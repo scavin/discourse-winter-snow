@@ -2,8 +2,8 @@ plugins:
   winter_snow_enabled:
     default: true
     client: true
-  winter_snow_active_months:
-    default: "11,12,1,2"
+  winter_snow_active_dates:
+    default: "12-20..02-10"
     client: true
   winter_snow_skip_pinned_topics:
     default: true
@@ -32,8 +32,10 @@ plugins:
     default: 0
     min: 0
     max: 4
+  winter_snow_use_user_timezone:
+    default: true
   winter_snow_timezone:
-    default: "Asia/Shanghai"
+    default: "UTC"
   winter_snow_secret_salt:
     default: ""
     secret: true

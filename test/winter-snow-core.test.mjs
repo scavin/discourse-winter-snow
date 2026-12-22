@@ -1,18 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  isActiveDate,
   isActiveMonth,
   getDailyStorageKey,
   classifyTopicOwnership,
   selectSnowTarget,
 } from "../assets/javascripts/discourse/lib/winter-snow-core.js";
 
-test("isActiveMonth handles winter list and empty setting", () => {
-  const dec = new Date(2026, 11, 22);
-  const jul = new Date(2026, 6, 15);
-  assert.equal(isActiveMonth("11,12,1,2", dec), true);
-  assert.equal(isActiveMonth("11,12,1,2", jul), false);
-  assert.equal(isActiveMonth("", jul), true);
+test("isActiveDate enforces Dec 20 to Feb 10 cross-year window and supports empty/legacy settings", () => {
+  assert.equal(isActiveDate("12-20..02-10", new Date(2026, 11, 19)), false);
+  assert.equal(isActiveDate("12-20..02-10", new Date(2026, 11, 20)), true);
+  assert.equal(isActiveDate("12-20..02-10", new Date(2026, 11, 31)), true);
+  assert.equal(isActiveDate("12-20..02-10", new Date(2027, 0, 1)), true);
+  assert.equal(isActiveDate("12-20..02-10", new Date(2027, 1, 10)), true);
+  assert.equal(isActiveDate("12-20..02-10", new Date(2027, 1, 11)), false);
+  assert.equal(isActiveDate("12-20..02-10", new Date(2027, 6, 15)), false);
+
+  // Same-year range
+  assert.equal(isActiveDate("01-05..01-20", new Date(2027, 0, 4)), false);
+  assert.equal(isActiveDate("01-05..01-20", new Date(2027, 0, 5)), true);
+  assert.equal(isActiveDate("01-05..01-20", new Date(2027, 0, 20)), true);
+  assert.equal(isActiveDate("01-05..01-20", new Date(2027, 0, 21)), false);
+
+  // Blank setting -> year-round active
+  assert.equal(isActiveDate("", new Date(2027, 6, 15)), true);
+
+  // Timezone-tolerant +/- 1 day padding for client pre-filter
+  assert.equal(isActiveDate("12-20..02-10", new Date(2026, 11, 18), { padDays: 1 }), false);
+  assert.equal(isActiveDate("12-20..02-10", new Date(2026, 11, 19), { padDays: 1 }), true);
+  assert.equal(isActiveDate("12-20..02-10", new Date(2027, 1, 11), { padDays: 1 }), true);
+  assert.equal(isActiveDate("12-20..02-10", new Date(2027, 1, 12), { padDays: 1 }), false);
+
+  // Legacy month-list compatibility
+  assert.equal(isActiveMonth("11,12,1,2", new Date(2026, 11, 22)), true);
+  assert.equal(isActiveMonth("11,12,1,2", new Date(2026, 6, 15)), false);
 });
 
 test("getDailyStorageKey scopes by local date and user id", () => {

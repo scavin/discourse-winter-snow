@@ -1,7 +1,7 @@
 en:
   site_settings:
     winter_snow_enabled: "Enable the winter snowfall Easter egg and winter badges"
-    winter_snow_active_months: "Comma-separated months (1-12) when winter snow is active. Leave blank to run year-round for testing."
+    winter_snow_active_dates: "Active date range (MM-DD..MM-DD, cross-year supported, default 12-20..02-10; also accepts comma-separated ranges or months). Leave blank to run year-round for testing."
     winter_snow_skip_pinned_topics: "Skip pinned topics when selecting the user's topmost own or replied topic"
     winter_snow_snowflake_density: "Number of light-snow falling flakes on desktop (12-90)"
     winter_snow_enable_replay_button: "Show a 'Let it snow again' visual replay item in the logged-in user's avatar dropdown (does not grant badges)"
@@ -9,7 +9,8 @@ en:
     winter_snow_sweeps_for_keeper_badge: "Number of distinct winter days a user must sweep snow to earn the Winter Snow Keeper badge (default 5)"
     winter_snow_min_dwell_seconds: "Anti-cheat minimum seconds between page load and sweep submission (default 3)"
     winter_snow_min_trust_level: "Minimum trust level required to record sweeps and earn winter badges (0-4)"
-    winter_snow_timezone: "IANA timezone used by the server to determine daily reset boundaries (e.g. Asia/Shanghai, UTC)"
+    winter_snow_use_user_timezone: "Use each logged-in user's Discourse profile timezone for daily reset and active date checks (with anti-timezone-hopping cooldown)"
+    winter_snow_timezone: "Fallback IANA timezone when user timezone is unset, for anonymous guests, or when per-user timezone is disabled (e.g. UTC, Asia/Shanghai, America/New_York)"
     winter_snow_secret_salt: "Optional extra secret salt mixed into HMAC blizzard rolls and sweep tokens (defaults to Rails secret_key_base)"
     winter_snow_test_force_weather: "QA override: force all logged-in users to receive 'light' or 'blizzard' (leave blank in production)"
   winter_snow:

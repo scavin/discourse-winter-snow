@@ -9,14 +9,20 @@ module ::DiscourseWinterSnow
   class WeatherService
     TOKEN_TTL_SECONDS = 6 * 3600
     DAILY_LOCK_TTL_SECONDS = 48 * 3600
+    TIMEZONE_CHANGE_COOLDOWN_SECONDS = 18 * 3600
 
     # Minimal fallback offsets when running outside Rails ActiveSupport::TimeZone
     FALLBACK_TZ_OFFSETS = {
       "UTC" => "+00:00",
+      "Europe/London" => "+00:00",
+      "Europe/Berlin" => "+01:00",
       "Asia/Shanghai" => "+08:00",
       "Asia/Taipei" => "+08:00",
       "Asia/Hong_Kong" => "+08:00",
       "Asia/Tokyo" => "+09:00",
+      "Pacific/Auckland" => "+13:00",
+      "Pacific/Kiritimati" => "+14:00",
+      "Pacific/Niue" => "-11:00",
       "America/Los_Angeles" => "-08:00",
       "America/New_York" => "-05:00",
     }.freeze
@@ -38,15 +44,17 @@ module ::DiscourseWinterSnow
     end
 
     def status_for(user)
-      now = current_server_time
+      tz_name = resolve_timezone_for(user)
+      now = current_server_time(user, tz_name: tz_name)
       today_str = now.strftime("%Y-%m-%d")
 
-      unless enabled? && active_month?(now.month)
+      unless enabled? && active_date?(now)
         return {
           active: false,
           authenticated: !user.nil?,
           should_snow: false,
           today: today_str,
+          timezone: tz_name,
         }
       end
 
@@ -62,6 +70,7 @@ module ::DiscourseWinterSnow
           target_sweeps: target_sweeps,
           sweep_token: nil,
           today: today_str,
+          timezone: tz_name,
         }
       end
 
@@ -69,7 +78,9 @@ module ::DiscourseWinterSnow
       weather = weather_for(user_id: user.id, date_str: today_str, season: season)
       record = load_user_record(user.id, season)
       dates = Array(record["dates"])
-      already_swept = dates.include?(today_str)
+      already_swept =
+        already_swept_or_past_date?(dates, today_str) ||
+          timezone_change_cooldown_active?(record, tz_name, now)
 
       if already_swept
         return {
@@ -83,6 +94,7 @@ module ::DiscourseWinterSnow
           target_sweeps: target_sweeps,
           sweep_token: nil,
           today: today_str,
+          timezone: tz_name,
         }
       end
 
@@ -93,6 +105,7 @@ module ::DiscourseWinterSnow
             date_str: today_str,
             season: season,
             weather: weather,
+            tz_name: tz_name,
             now: now,
           )
         end
@@ -109,14 +122,16 @@ module ::DiscourseWinterSnow
         sweep_token: token,
         min_dwell_seconds: min_dwell_seconds,
         today: today_str,
+        timezone: tz_name,
       }
     end
 
     def record_sweep!(user, token:)
-      now = current_server_time
+      tz_name = resolve_timezone_for(user)
+      now = current_server_time(user, tz_name: tz_name)
       today_str = now.strftime("%Y-%m-%d")
 
-      return { ok: false, reason: "inactive" } unless enabled? && active_month?(now.month)
+      return { ok: false, reason: "inactive" } unless enabled? && active_date?(now)
       return { ok: false, reason: "unauthenticated" } if user.nil?
       return { ok: false, reason: "user_ineligible" } unless active_user?(user)
       return { ok: false, reason: "trust_level_too_low" } unless meets_trust_level?(user)
@@ -134,6 +149,7 @@ module ::DiscourseWinterSnow
         nonce: nonce,
         issued_at: issued_at,
         weather: weather,
+        tz_name: tz_name,
       )
       return { ok: false, reason: "invalid_signature" } unless secure_compare(sig, expected_sig)
 
@@ -144,7 +160,8 @@ module ::DiscourseWinterSnow
       payload = JSON.parse(raw_payload)
       if payload["issued_at"].to_i != issued_at ||
            payload["weather"].to_s != weather ||
-           payload["season"].to_s != season
+           payload["season"].to_s != season ||
+           payload["timezone"].to_s != tz_name
         return { ok: false, reason: "token_mismatch" }
       end
 
@@ -169,7 +186,9 @@ module ::DiscourseWinterSnow
       dates = Array(record["dates"])
       blizzard_dates = Array(record["blizzard_dates"])
 
-      if !lock_acquired || dates.include?(today_str)
+      if !lock_acquired ||
+           already_swept_or_past_date?(dates, today_str) ||
+           timezone_change_cooldown_active?(record, tz_name, now)
         return {
           ok: true,
           already_recorded: true,
@@ -190,6 +209,8 @@ module ::DiscourseWinterSnow
         {
           "dates" => dates,
           "blizzard_dates" => blizzard_dates,
+          "last_tz" => tz_name,
+          "last_sweep_at" => now.to_i,
           "updated_at" => now.iso8601,
         },
       )
@@ -239,31 +260,61 @@ module ::DiscourseWinterSnow
       end
     end
 
-    def active_month?(month)
-      raw = setting(:winter_snow_active_months, "11,12,1,2").to_s.strip
+    def active_date?(time)
+      raw = active_dates_setting
       return true if raw.empty?
 
-      months =
-        raw
-          .split(",")
-          .map { |s| s.strip.to_i }
-          .select { |m| m >= 1 && m <= 12 }
-      return true if months.empty?
+      month = time.month.to_i
+      day = time.day.to_i
+      md = month * 100 + day
 
-      months.include?(month.to_i)
+      rules = parse_active_date_rules(raw)
+      return false if rules.empty?
+
+      rules.any? do |rule|
+        case rule[:type]
+        when :range
+          start_md = rule[:start_md]
+          end_md = rule[:end_md]
+          if start_md <= end_md
+            md >= start_md && md <= end_md
+          else
+            md >= start_md || md <= end_md
+          end
+        when :month
+          month == rule[:month]
+        else
+          false
+        end
+      end
     end
 
-    def current_server_time
+    def active_month?(month)
+      active_date?(Time.utc(2026, month.to_i, 15))
+    end
+
+    def resolve_timezone_for(user = nil)
+      if use_user_timezone? && user
+        user_tz = extract_user_timezone(user)
+        return user_tz if valid_timezone?(user_tz)
+      end
+
+      fallback = setting(:winter_snow_timezone, "UTC").to_s.strip
+      return fallback if valid_timezone?(fallback)
+
+      "UTC"
+    end
+
+    def current_server_time(user = nil, tz_name: nil)
       utc_now = @clock.call.utc
-      tz_name = setting(:winter_snow_timezone, "Asia/Shanghai").to_s.strip
-      tz_name = "UTC" if tz_name.empty?
+      resolved = tz_name || resolve_timezone_for(user)
 
       if defined?(ActiveSupport::TimeZone)
-        tz = ActiveSupport::TimeZone[tz_name]
+        tz = ActiveSupport::TimeZone[resolved]
         return utc_now.in_time_zone(tz) if tz
       end
 
-      offset = FALLBACK_TZ_OFFSETS[tz_name]
+      offset = FALLBACK_TZ_OFFSETS[resolved]
       return utc_now.getlocal(offset) if offset
 
       utc_now
@@ -273,6 +324,81 @@ module ::DiscourseWinterSnow
 
     def enabled?
       !!setting(:winter_snow_enabled, true)
+    end
+
+    def use_user_timezone?
+      !!setting(:winter_snow_use_user_timezone, true)
+    end
+
+    def extract_user_timezone(user)
+      tz =
+        if user.respond_to?(:user_option) && user.user_option.respond_to?(:timezone)
+          user.user_option.timezone
+        elsif user.respond_to?(:timezone)
+          user.timezone
+        end
+      tz.to_s.strip
+    end
+
+    def valid_timezone?(tz_name)
+      return false if tz_name.nil? || tz_name.empty?
+
+      if defined?(ActiveSupport::TimeZone)
+        return !ActiveSupport::TimeZone[tz_name].nil?
+      end
+
+      FALLBACK_TZ_OFFSETS.key?(tz_name)
+    end
+
+    def already_swept_or_past_date?(dates, today_str)
+      return false if dates.empty?
+
+      dates.include?(today_str) || today_str <= dates.max.to_s
+    end
+
+    def timezone_change_cooldown_active?(record, tz_name, now)
+      last_tz = record["last_tz"].to_s.strip
+      last_sweep_at = record["last_sweep_at"].to_i
+      return false if last_tz.empty? || last_sweep_at <= 0
+      return false if last_tz == tz_name
+
+      (now.to_i - last_sweep_at) < TIMEZONE_CHANGE_COOLDOWN_SECONDS
+    end
+
+    def active_dates_setting
+      val = setting(:winter_snow_active_dates, nil)
+      val = setting(:winter_snow_active_months, nil) if val.nil?
+      val = "12-20..02-10" if val.nil?
+      val.to_s.strip
+    end
+
+    def parse_active_date_rules(raw)
+      rules = []
+      raw.split(",").each do |part|
+        token = part.strip
+        next if token.empty?
+
+        if (m = token.match(/\A(\d{1,2})[-\/](\d{1,2})\s*(?:\.\.|~|to|\s-\s)\s*(\d{1,2})[-\/](\d{1,2})\z/i))
+          sm, sd, em, ed = m.captures.map(&:to_i)
+          if valid_month_day?(sm, sd) && valid_month_day?(em, ed)
+            rules << { type: :range, start_md: sm * 100 + sd, end_md: em * 100 + ed }
+          end
+        elsif (m = token.match(/\A(\d{1,2})[-\/](\d{1,2})\z/))
+          sm, sd = m.captures.map(&:to_i)
+          if valid_month_day?(sm, sd)
+            md = sm * 100 + sd
+            rules << { type: :range, start_md: md, end_md: md }
+          end
+        elsif token.match?(/\A\d{1,2}\z/)
+          mon = token.to_i
+          rules << { type: :month, month: mon } if mon >= 1 && mon <= 12
+        end
+      end
+      rules
+    end
+
+    def valid_month_day?(month, day)
+      month >= 1 && month <= 12 && day >= 1 && day <= 31
     end
 
     def target_sweeps
@@ -300,7 +426,7 @@ module ::DiscourseWinterSnow
       active_user?(user) && meets_trust_level?(user)
     end
 
-    def issue_sweep_token(user_id:, date_str:, season:, weather:, now:)
+    def issue_sweep_token(user_id:, date_str:, season:, weather:, tz_name:, now:)
       nonce = SecureRandom.hex(16)
       issued_at = now.to_i
       sig = sign_token(
@@ -309,11 +435,13 @@ module ::DiscourseWinterSnow
         nonce: nonce,
         issued_at: issued_at,
         weather: weather,
+        tz_name: tz_name,
       )
       payload = {
         issued_at: issued_at,
         weather: weather,
         season: season,
+        timezone: tz_name,
       }.to_json
       @redis.setex(token_redis_key(user_id, date_str, nonce), TOKEN_TTL_SECONDS, payload)
       "#{nonce}.#{issued_at}.#{sig}"
@@ -333,11 +461,11 @@ module ::DiscourseWinterSnow
       [nonce, issued_str.to_i, sig]
     end
 
-    def sign_token(user_id:, date_str:, nonce:, issued_at:, weather:)
+    def sign_token(user_id:, date_str:, nonce:, issued_at:, weather:, tz_name:)
       OpenSSL::HMAC.hexdigest(
         "SHA256",
         signing_key,
-        "sweep:#{user_id}:#{date_str}:#{nonce}:#{issued_at}:#{weather}",
+        "sweep:#{user_id}:#{date_str}:#{nonce}:#{issued_at}:#{weather}:#{tz_name}",
       )
     end
 

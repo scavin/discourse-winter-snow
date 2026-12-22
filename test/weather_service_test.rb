@@ -98,7 +98,8 @@ class WeatherServiceTest < Minitest::Test
     @now = Time.utc(2026, 12, 22, 10, 0, 0) # 18:00 Asia/Shanghai
     @settings = {
       winter_snow_enabled: true,
-      winter_snow_active_months: "11,12,1,2",
+      winter_snow_active_dates: "12-20..02-10",
+      winter_snow_use_user_timezone: true,
       winter_snow_blizzard_chance_percent: 1,
       winter_snow_sweeps_for_keeper_badge: 5,
       winter_snow_min_dwell_seconds: 3,
@@ -249,5 +250,157 @@ class WeatherServiceTest < Minitest::Test
     after = @service.status_for(@user)
     assert_equal false, after[:should_snow]
     assert_equal true, after[:already_swept_today]
+  end
+
+  def test_active_date_range_dec_20_to_feb_10_boundaries
+    # Dec 19 (Asia/Shanghai) -> inactive
+    @now = Time.utc(2026, 12, 19, 12, 0, 0)
+    assert_equal false, @service.status_for(@user)[:active]
+    assert_equal "inactive", @service.record_sweep!(@user, token: "abc")[:reason]
+
+    # Dec 20 00:05 Asia/Shanghai (Dec 19 16:05 UTC) -> active!
+    @now = Time.utc(2026, 12, 19, 16, 5, 0)
+    assert_equal true, @service.status_for(@user)[:active]
+
+    # Dec 31 & Jan 1 -> active
+    @now = Time.utc(2026, 12, 31, 10, 0, 0)
+    assert_equal true, @service.status_for(@user)[:active]
+    @now = Time.utc(2027, 1, 1, 10, 0, 0)
+    assert_equal true, @service.status_for(@user)[:active]
+
+    # Feb 10 23:50 Asia/Shanghai (Feb 10 15:50 UTC) -> active!
+    @now = Time.utc(2027, 2, 10, 15, 50, 0)
+    assert_equal true, @service.status_for(@user)[:active]
+
+    # Feb 11 00:05 Asia/Shanghai (Feb 10 16:05 UTC) -> inactive!
+    @now = Time.utc(2027, 2, 10, 16, 5, 0)
+    assert_equal false, @service.status_for(@user)[:active]
+    assert_equal "inactive", @service.record_sweep!(@user, token: "abc")[:reason]
+
+    # Blank setting -> year-round active for testing
+    @settings[:winter_snow_active_dates] = ""
+    @now = Time.utc(2027, 7, 15, 10, 0, 0)
+    assert_equal true, @service.status_for(@user)[:active]
+  end
+
+  def test_bundled_badge_images_exist
+    DiscourseWinterSnow::BadgeManager::BADGE_SPECS.each do |_key, spec|
+      path = DiscourseWinterSnow::BadgeManager.badge_image_path(spec)
+      refute_nil path
+      assert File.exist?(path), "Expected bundled badge image at #{path}"
+    end
+  end
+
+  def test_global_users_use_their_own_discourse_profile_timezone
+    tokyo_user = OpenStruct.new(
+      id: 101,
+      active?: true,
+      suspended?: false,
+      trust_level: 1,
+      user_option: OpenStruct.new(timezone: "Asia/Tokyo"),
+    )
+    ny_user = OpenStruct.new(
+      id: 102,
+      active?: true,
+      suspended?: false,
+      trust_level: 1,
+      user_option: OpenStruct.new(timezone: "America/New_York"),
+    )
+    invalid_tz_user = OpenStruct.new(
+      id: 103,
+      active?: true,
+      suspended?: false,
+      trust_level: 1,
+      user_option: OpenStruct.new(timezone: "Mars/Olympus"),
+    )
+
+    # 2026-12-19 15:30 UTC => Tokyo is 2026-12-20 00:30 (active!), New York is 2026-12-19 10:30 (inactive!)
+    @now = Time.utc(2026, 12, 19, 15, 30, 0)
+    tokyo_st = @service.status_for(tokyo_user)
+    ny_st = @service.status_for(ny_user)
+    invalid_st = @service.status_for(invalid_tz_user)
+
+    assert_equal true, tokyo_st[:active]
+    assert_equal "2026-12-20", tokyo_st[:today]
+    assert_equal "Asia/Tokyo", tokyo_st[:timezone]
+
+    assert_equal false, ny_st[:active]
+    assert_equal "2026-12-19", ny_st[:today]
+    assert_equal "America/New_York", ny_st[:timezone]
+
+    # Invalid user timezone safely falls back to site timezone (Asia/Shanghai -> 23:30 Dec 19 -> inactive)
+    assert_equal "Asia/Shanghai", invalid_st[:timezone]
+    assert_equal false, invalid_st[:active]
+  end
+
+  def test_same_timezone_midnight_rollover_works_without_cooldown_false_positive
+    london_user = OpenStruct.new(
+      id: 201,
+      active?: true,
+      suspended?: false,
+      trust_level: 1,
+      user_option: OpenStruct.new(timezone: "Europe/London"),
+    )
+
+    # Day 1 at 23:55 UTC
+    @now = Time.utc(2026, 12, 22, 23, 55, 0)
+    st1 = @service.status_for(london_user)
+    assert_equal true, st1[:should_snow]
+    @now += 5
+    res1 = @service.record_sweep!(london_user, token: st1[:sweep_token])
+    assert_equal true, res1[:ok]
+    assert_equal 1, res1[:season_sweeps]
+
+    # Day 2 at 00:05 UTC (10 minutes later, same timezone, genuinely next local day!)
+    @now = Time.utc(2026, 12, 23, 0, 5, 0)
+    st2 = @service.status_for(london_user)
+    assert_equal true, st2[:should_snow]
+    @now += 5
+    res2 = @service.record_sweep!(london_user, token: st2[:sweep_token])
+    assert_equal true, res2[:ok]
+    assert_equal false, res2[:already_recorded]
+    assert_equal 2, res2[:season_sweeps]
+  end
+
+  def test_timezone_hopping_forward_and_backward_cannot_farm_multiple_days
+    opt = OpenStruct.new(timezone: "Pacific/Niue") # UTC-11
+    hopper = OpenStruct.new(
+      id: 301,
+      active?: true,
+      suspended?: false,
+      trust_level: 1,
+      user_option: opt,
+    )
+
+    # 2026-12-22 10:00 UTC => Pacific/Niue is 2026-12-21 23:00
+    @now = Time.utc(2026, 12, 22, 10, 0, 0)
+    st1 = @service.status_for(hopper)
+    assert_equal "2026-12-21", st1[:today]
+    @now += 5
+    res1 = @service.record_sweep!(hopper, token: st1[:sweep_token])
+    assert_equal 1, res1[:season_sweeps]
+
+    # Immediately hop forward to Pacific/Kiritimati (UTC+14 => 2026-12-23 00:00) -> blocked by 18h cooldown!
+    opt.timezone = "Pacific/Kiritimati"
+    @now += 30
+    st_forward = @service.status_for(hopper)
+    assert_equal false, st_forward[:should_snow]
+    assert_equal true, st_forward[:already_swept_today]
+    assert_nil st_forward[:sweep_token]
+
+    # Even after 19 hours when forward hop succeeds on 2026-12-23, hopping BACKWARD to 2026-12-22 is blocked!
+    @now += 19 * 3600
+    st2 = @service.status_for(hopper)
+    assert_equal true, st2[:should_snow]
+    @now += 5
+    res2 = @service.record_sweep!(hopper, token: st2[:sweep_token])
+    assert_equal 2, res2[:season_sweeps]
+
+    # Hop backward to Pacific/Niue (earlier date than max recorded date) -> permanently blocked even after 20h!
+    opt.timezone = "Pacific/Niue"
+    @now += 10
+    st_back = @service.status_for(hopper)
+    assert_equal false, st_back[:should_snow]
+    assert_equal true, st_back[:already_swept_today]
   end
 end

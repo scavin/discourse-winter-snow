@@ -1,20 +1,106 @@
 // Pure target-selection and scheduling helpers for Discourse Winter First Snow.
 // Kept framework-free so it can be unit-tested directly with Node.js.
 
-export function isActiveMonth(activeMonthsSetting, date = new Date()) {
-  if (!activeMonthsSetting || !String(activeMonthsSetting).trim()) {
-    return true;
-  }
-  const month = date.getMonth() + 1; // 1-12
-  const allowed = String(activeMonthsSetting)
-    .split(/[,\s]+/)
-    .map((v) => parseInt(v, 10))
-    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 12);
+function isValidMonthDay(month, day) {
+  return (
+    Number.isFinite(month) &&
+    Number.isFinite(day) &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= 31
+  );
+}
 
-  if (allowed.length === 0) {
+function matchActiveDateOnce(activeDatesSetting, date) {
+  const month = date.getMonth() + 1; // 1-12
+  const day = date.getDate(); // 1-31
+  const md = month * 100 + day;
+
+  const tokens = String(activeDatesSetting)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const token of tokens) {
+    const rangeMatch = token.match(
+      /^(\d{1,2})[-/](\d{1,2})\s*(?:\.\.|~|to|\s-\s)\s*(\d{1,2})[-/](\d{1,2})$/i
+    );
+    if (rangeMatch) {
+      const sm = parseInt(rangeMatch[1], 10);
+      const sd = parseInt(rangeMatch[2], 10);
+      const em = parseInt(rangeMatch[3], 10);
+      const ed = parseInt(rangeMatch[4], 10);
+      if (isValidMonthDay(sm, sd) && isValidMonthDay(em, ed)) {
+        const startMd = sm * 100 + sd;
+        const endMd = em * 100 + ed;
+        if (
+          startMd <= endMd
+            ? md >= startMd && md <= endMd
+            : md >= startMd || md <= endMd
+        ) {
+          return true;
+        }
+      }
+      continue;
+    }
+
+    const singleDateMatch = token.match(/^(\d{1,2})[-/](\d{1,2})$/);
+    if (singleDateMatch) {
+      const sm = parseInt(singleDateMatch[1], 10);
+      const sd = parseInt(singleDateMatch[2], 10);
+      if (isValidMonthDay(sm, sd) && md === sm * 100 + sd) {
+        return true;
+      }
+      continue;
+    }
+
+    if (/^\d{1,2}$/.test(token)) {
+      const m = parseInt(token, 10);
+      if (m >= 1 && m <= 12 && month === m) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Determine whether `date` falls inside `activeDatesSetting`.
+ * Supports:
+ * - Blank string: always active (year-round testing)
+ * - Date ranges: "12-20..02-10" (cross-year supported, also accepts ~, /, "to", " - ")
+ * - Single dates: "12-25"
+ * - Legacy comma-separated months: "11,12,1,2"
+ * - Optional `{ padDays: 1 }` for timezone-tolerant client pre-checks
+ */
+export function isActiveDate(
+  activeDatesSetting,
+  date = new Date(),
+  { padDays = 0 } = {}
+) {
+  if (activeDatesSetting == null || !String(activeDatesSetting).trim()) {
     return true;
   }
-  return allowed.includes(month);
+
+  const pad = Math.max(0, Math.min(3, Math.floor(Number(padDays) || 0)));
+  if (pad === 0) {
+    return matchActiveDateOnce(activeDatesSetting, date);
+  }
+
+  for (let offset = -pad; offset <= pad; offset++) {
+    const shifted = new Date(date.getTime() + offset * 86400000);
+    if (matchActiveDateOnce(activeDatesSetting, shifted)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function isActiveMonth(activeSetting, date = new Date()) {
+  return isActiveDate(activeSetting, date);
 }
 
 export function getLocalDateStamp(date = new Date()) {

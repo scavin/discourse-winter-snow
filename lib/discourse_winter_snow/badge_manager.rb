@@ -8,6 +8,7 @@ module ::DiscourseWinterSnow
       "first_sweep" => {
         badge_type: :bronze,
         icon: "snowflake",
+        image_file: "first_sweep_bronze.png",
         default_name: "初雪扫雪者",
         default_description: "首次发现冬日彩蛋并清扫了积雪",
         default_long_description: "在冬季访问社区首页时发现了飘雪彩蛋，并亲手清扫了积雪。",
@@ -15,6 +16,7 @@ module ::DiscourseWinterSnow
       "snow_keeper" => {
         badge_type: :silver,
         icon: "snowflake",
+        image_file: "snow_keeper_silver.png",
         default_name: "冬日守雪人",
         default_description: "同一冬季累计 5 天完成扫雪",
         default_long_description: "在整个冬季累计 5 个不同日期回到社区并清扫积雪。",
@@ -22,13 +24,14 @@ module ::DiscourseWinterSnow
       "blizzard_survivor" => {
         badge_type: :gold,
         icon: "wind",
+        image_file: "blizzard_survivor_gold.png",
         default_name: "暴雪亲历者",
         default_description: "遭遇并清扫了每日仅 1% 概率的稀有暴雪",
         default_long_description: "在每日 1% 概率的冬季暴雪中亲手扫清了整页积雪。",
       },
     }.freeze
 
-    def self.ensure_badges!
+    def self.ensure_badges!(force_images: false)
       stored = PluginStore.get(STORE_NAMESPACE, STORE_KEY)
       stored = stored.is_a?(Hash) ? stored.dup : {}
       changed = false
@@ -39,14 +42,48 @@ module ::DiscourseWinterSnow
           badge = create_badge!(key, spec)
         end
 
-        if badge && stored[key].to_i != badge.id
-          stored[key] = badge.id
-          changed = true
+        if badge
+          ensure_badge_image!(badge, spec, force: force_images)
+          if stored[key].to_i != badge.id
+            stored[key] = badge.id
+            changed = true
+          end
         end
       end
 
       PluginStore.set(STORE_NAMESPACE, STORE_KEY, stored) if changed
       stored
+    end
+
+    def self.badge_image_path(spec)
+      file = spec[:image_file]
+      return nil unless file
+
+      File.expand_path("../../assets/images/badges/#{file}", __dir__)
+    end
+
+    def self.ensure_badge_image!(badge, spec, force: false)
+      return unless badge && defined?(UploadCreator) && defined?(Discourse)
+      return if !force && badge.respond_to?(:image_upload_id) && badge.image_upload_id.present?
+
+      path = badge_image_path(spec)
+      return unless path && File.exist?(path)
+
+      system_user = Discourse.system_user
+      return unless system_user
+
+      File.open(path, "rb") do |file|
+        upload = UploadCreator.new(file, File.basename(path), type: "badge_image").create_for(system_user.id)
+        if upload&.persisted?
+          badge.update!(image_upload_id: upload.id)
+        elsif defined?(Rails)
+          Rails.logger.warn(
+            "[discourse-winter-snow] Failed to upload badge image #{File.basename(path)}: #{upload&.errors&.full_messages&.join(', ')}",
+          )
+        end
+      end
+    rescue => e
+      Rails.logger.warn("[discourse-winter-snow] Failed to attach badge image: #{e.message}") if defined?(Rails)
     end
 
     def self.grant_for_sweep!(user, season_sweeps:, weather:)
@@ -134,7 +171,14 @@ module ::DiscourseWinterSnow
 
     def self.translate_badge_field(key, field, fallback)
       if defined?(I18n)
-        val = I18n.t("winter_snow.badges.#{key}.#{field}", default: fallback)
+        locale =
+          if defined?(SiteSetting) && SiteSetting.respond_to?(:default_locale) &&
+               !SiteSetting.default_locale.to_s.strip.empty?
+            SiteSetting.default_locale
+          else
+            I18n.locale
+          end
+        val = I18n.t("winter_snow.badges.#{key}.#{field}", locale: locale, default: fallback)
         return val if val && !val.empty?
       end
       fallback

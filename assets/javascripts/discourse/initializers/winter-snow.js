@@ -1,8 +1,10 @@
 import { withPluginApi } from "discourse/lib/plugin-api";
 import { ajax } from "discourse/lib/ajax";
+import { i18n } from "discourse-i18n";
 import {
   getDailyStorageKey,
-  isActiveMonth,
+  getLocalDateStamp,
+  isActiveDate,
   selectSnowTarget,
 } from "../lib/winter-snow-core";
 
@@ -108,9 +110,8 @@ function isElementInViewport(el) {
 
 function translate(key, fallback) {
   try {
-    const i18n = window.I18n;
-    if (i18n && typeof i18n.t === "function") {
-      const value = i18n.t(key);
+    if (typeof i18n === "function") {
+      const value = i18n(key);
       if (value && !value.includes("missing")) {
         return value;
       }
@@ -589,6 +590,11 @@ class WinterSnowController {
     this.isReplaySession = false;
     this.sweepToken = null;
     this.sweepSubmitted = false;
+    this.statusReceivedAt = 0;
+    this.minDwellSeconds = 3;
+    this.cachedStatus = null;
+    this.pendingSweepTimer = null;
+    this.pendingReplay = false;
     this.sparkleRafId = null;
     this.statusRequestId = 0;
   }
@@ -629,23 +635,49 @@ class WinterSnowController {
 
     if (!this._replayClickBound) {
       this._replayClickBound = true;
-      document.addEventListener("click", (e) => {
-        const trigger = e.target?.closest?.(
-          ".winter-snow-replay a, a.winter-snow-replay, .winter-snow-replay button, button.winter-snow-replay"
-        );
-        if (!trigger) {
-          return;
-        }
-        e.preventDefault();
-        e.stopPropagation();
-        document.body.click();
-        // Pure visual replay only — never calls POST /winter-snow/sweep.json
-        this.run({
-          isReplay: true,
-          weather: "light",
-          sweepToken: null,
-        });
-      });
+      document.addEventListener(
+        "click",
+        (e) => {
+          const trigger = e.target?.closest?.(
+            ".winter-snow-replay a, a.winter-snow-replay, .winter-snow-replay button, button.winter-snow-replay"
+          );
+          if (!trigger) {
+            return;
+          }
+          e.preventDefault();
+          e.stopPropagation();
+          document.body.click();
+
+          // Pure visual replay only — never calls POST /winter-snow/sweep.json
+          if (isHomepageRoute(this.api)) {
+            this.run({
+              isReplay: true,
+              weather: "light",
+              sweepToken: null,
+            });
+            return;
+          }
+
+          // Navigate back to homepage first so replay lands cleanly on topic rows
+          try {
+            const router = this.api.container.lookup("service:router");
+            if (router && typeof router.transitionTo === "function") {
+              this.pendingReplay = true;
+              router.transitionTo("discovery.latest");
+              return;
+            }
+          } catch {
+            // fallback to local replay if router unavailable
+          }
+
+          this.run({
+            isReplay: true,
+            weather: "light",
+            sweepToken: null,
+          });
+        },
+        { capture: true }
+      );
     }
   }
 
@@ -708,6 +740,15 @@ class WinterSnowController {
         return;
       }
       for (const ledge of this.ledges) {
+        if (!ledge.isDirect && ledge.rowEl && ledge.rowEl.isConnected) {
+          const curBottom = ledge.rowEl.getBoundingClientRect().bottom;
+          if (
+            ledge.lastRowBottom == null ||
+            Math.abs(curBottom - ledge.lastRowBottom) >= 1
+          ) {
+            this.positionLedge(ledge);
+          }
+        }
         ledge.pile.render(now);
       }
       this.driftPile?.render(now);
@@ -756,20 +797,78 @@ class WinterSnowController {
     this.puffs = [];
   }
 
+  teardownAll() {
+    this.statusRequestId++;
+    this.stopCanvas();
+    this.stopSparkleLoop();
+    this.clearTopicDecorations();
+    this.clearDrift();
+    this.clearFrost();
+    this.detachGlobalListeners();
+  }
+
+  sendSweepRequest(token, retryCount = 0) {
+    if (!token || this.sweepSubmitted) {
+      return;
+    }
+
+    ajax("/winter-snow/sweep.json", {
+      type: "POST",
+      data: { token },
+    })
+      .then((res) => {
+        if (res?.ok) {
+          this.sweepSubmitted = true;
+          this.sweepToken = null;
+          if (this.cachedStatus) {
+            this.cachedStatus.already_swept_today = true;
+            this.cachedStatus.should_snow = false;
+            this.cachedStatus.sweep_token = null;
+          }
+          return;
+        }
+
+        if (res?.reason === "too_early" && retryCount < 2) {
+          const waitMs = Math.max(
+            350,
+            Math.ceil((Number(res.retry_after) || 1) * 1000) + 250
+          );
+          clearTimeout(this.pendingSweepTimer);
+          this.pendingSweepTimer = setTimeout(() => {
+            this.pendingSweepTimer = null;
+            this.sendSweepRequest(token, retryCount + 1);
+          }, waitMs);
+        }
+      })
+      .catch(() => {
+        // Silently ignore network/rate-limit errors so UI stays seamless
+      });
+  }
+
   submitSweepToServer() {
     if (this.isReplaySession || this.sweepSubmitted || !this.sweepToken) {
       return;
     }
     const token = this.sweepToken;
-    this.sweepSubmitted = true;
     this.sweepToken = null;
+    if (this.cachedStatus) {
+      this.cachedStatus.should_snow = false;
+      this.cachedStatus.sweep_token = null;
+    }
 
-    ajax("/winter-snow/sweep.json", {
-      type: "POST",
-      data: { token },
-    }).catch(() => {
-      // Silently ignore network/rate-limit errors so UI stays seamless
-    });
+    const elapsedMs = Date.now() - (this.statusReceivedAt || 0);
+    const requiredMs = Math.max(0, (this.minDwellSeconds || 3) * 1000);
+    const remainingMs = requiredMs - elapsedMs;
+
+    clearTimeout(this.pendingSweepTimer);
+    if (remainingMs > 80) {
+      this.pendingSweepTimer = setTimeout(() => {
+        this.pendingSweepTimer = null;
+        this.sendSweepRequest(token, 0);
+      }, remainingMs + 150);
+    } else {
+      this.sendSweepRequest(token, 0);
+    }
   }
 
   sweepAndStop(originX = null) {
@@ -777,6 +876,15 @@ class WinterSnowController {
     this.ensureOverlayCanvas();
     this.clearFrost();
     this.submitSweepToServer();
+
+    const currentUser = this.api.getCurrentUser?.() || null;
+    if (!currentUser && !this.isReplaySession) {
+      try {
+        localStorage.setItem(getDailyStorageKey(null), "1");
+      } catch {
+        // ignore
+      }
+    }
 
     const isBlizzard = this.currentWeather === "blizzard";
     const totalPiles = this.ledges.length + (this.driftPile ? 1 : 0);
@@ -1379,15 +1487,6 @@ class WinterSnowController {
     this.isRunning = true;
     this.stopRequested = false;
 
-    // Anonymous users track daily 1x visit locally; logged-in users are tracked server-side
-    if (!currentUser && !isReplay) {
-      try {
-        localStorage.setItem(getDailyStorageKey(null), "1");
-      } catch {
-        // ignore
-      }
-    }
-
     const startTime = performance.now();
 
     const animate = (now) => {
@@ -1508,6 +1607,15 @@ class WinterSnowController {
       }
 
       for (const ledge of this.ledges) {
+        if (!ledge.isDirect && ledge.rowEl && ledge.rowEl.isConnected) {
+          const curBottom = ledge.rowEl.getBoundingClientRect().bottom;
+          if (
+            ledge.lastRowBottom == null ||
+            Math.abs(curBottom - ledge.lastRowBottom) >= 1
+          ) {
+            this.positionLedge(ledge);
+          }
+        }
         ledge.pile.render(now);
       }
       this.driftPile?.render(now);
@@ -1530,11 +1638,40 @@ class WinterSnowController {
     this.rafId = requestAnimationFrame(animate);
   }
 
+  hasActiveConnectedSnow() {
+    if (!this.isRunning && this.ledges.length === 0 && !this.driftEl) {
+      return false;
+    }
+    if (this.ledges.length > 0) {
+      return this.ledges.every((l) => l.rowEl && l.rowEl.isConnected);
+    }
+    return Boolean(this.driftEl && this.driftEl.isConnected);
+  }
+
   async checkAndStartForPage() {
     const reqId = ++this.statusRequestId;
+
+    if (this.pendingReplay) {
+      this.pendingReplay = false;
+      this.waitForRowsAndRun(reqId, {
+        isReplay: true,
+        weather: "light",
+        sweepToken: null,
+      });
+      return;
+    }
+
+    // Avoid resetting already-active snow when query params/hash change on the same list
+    if (this.hasActiveConnectedSnow() && !this.stopRequested) {
+      return;
+    }
+
     const currentUser = this.api.getCurrentUser?.() || null;
 
     if (!currentUser) {
+      if (!isActiveDate(this.siteSettings.winter_snow_active_dates)) {
+        return;
+      }
       let alreadySeen = false;
       try {
         alreadySeen = Boolean(localStorage.getItem(getDailyStorageKey(null)));
@@ -1552,11 +1689,35 @@ class WinterSnowController {
       return;
     }
 
+    // Reuse fresh unused status/token when switching between homepage tabs (/latest <-> /top)
+    if (
+      this.cachedStatus &&
+      this.cachedStatus.userId === currentUser.id &&
+      this.cachedStatus.today === getLocalDateStamp() &&
+      Date.now() - this.statusReceivedAt < 5 * 60 * 1000
+    ) {
+      if (!this.cachedStatus.active || !this.cachedStatus.should_snow) {
+        return;
+      }
+      this.waitForRowsAndRun(reqId, {
+        isReplay: false,
+        weather: this.cachedStatus.weather || "light",
+        sweepToken: this.cachedStatus.sweep_token || null,
+      });
+      return;
+    }
+
     try {
       const status = await ajax("/winter-snow/status.json");
       if (reqId !== this.statusRequestId || !isHomepageRoute(this.api)) {
         return;
       }
+      this.statusReceivedAt = Date.now();
+      this.minDwellSeconds = Number(status?.min_dwell_seconds ?? 3);
+      this.cachedStatus = {
+        ...status,
+        userId: currentUser.id,
+      };
       if (!status?.active || !status?.should_snow) {
         return;
       }
@@ -1578,7 +1739,7 @@ class WinterSnowController {
       }
       attempts++;
       const rows = queryVisibleTopicRows();
-      if (rows.length > 0 || attempts >= 15) {
+      if (rows.length > 0 || attempts >= 8) {
         this.run(runOptions);
       } else {
         setTimeout(tick, 120);
@@ -1595,7 +1756,9 @@ export default {
     const siteSettings = container.lookup("service:site-settings");
     if (
       !siteSettings?.winter_snow_enabled ||
-      !isActiveMonth(siteSettings.winter_snow_active_months)
+      !isActiveDate(siteSettings.winter_snow_active_dates, new Date(), {
+        padDays: 1,
+      })
     ) {
       return;
     }
@@ -1606,8 +1769,7 @@ export default {
 
       api.onPageChange(() => {
         if (!isHomepageRoute(api)) {
-          controller.statusRequestId++;
-          controller.stopCanvasOnly();
+          controller.teardownAll();
           return;
         }
         controller.checkAndStartForPage();
