@@ -35,6 +35,8 @@ class FakePluginStore
 end
 
 class FakeRedis
+  attr_reader :kv
+
   def initialize
     @kv = {}
   end
@@ -187,21 +189,44 @@ class WeatherServiceTest < Minitest::Test
     assert_equal "invalid_signature", res[:reason]
   end
 
-  def test_multi_tab_same_day_double_sweep_is_deduplicated
-    token1 = @service.status_for(@user)[:sweep_token]
-    token2 = @service.status_for(@user)[:sweep_token]
-    @now += 5
+  def test_multi_tab_same_day_reuses_single_redis_key_and_prevents_double_sweep
+    tokens = 25.times.map { @service.status_for(@user)[:sweep_token] }
+    assert_equal 1, tokens.uniq.length
+    assert_equal 1, @redis.kv.keys.count { |k| k.start_with?("winter_snow:active_token:") }
 
-    res1 = @service.record_sweep!(@user, token: token1)
+    @now += 5
+    res1 = @service.record_sweep!(@user, token: tokens[0])
     assert_equal true, res1[:ok]
     assert_equal false, res1[:already_recorded]
     assert_equal 1, res1[:season_sweeps]
 
-    res2 = @service.record_sweep!(@user, token: token2)
-    assert_equal true, res2[:ok]
-    assert_equal true, res2[:already_recorded]
-    assert_equal 1, res2[:season_sweeps]
-    assert_empty res2[:granted_badges]
+    res2 = @service.record_sweep!(@user, token: tokens[1])
+    assert_equal false, res2[:ok]
+    assert_equal "token_expired_or_used", res2[:reason]
+  end
+
+  def test_staged_and_system_users_are_ineligible_and_concurrent_mutex_blocks_race
+    staged_user = OpenStruct.new(id: 501, active?: true, suspended?: false, staged?: true, trust_level: 2)
+    system_user = OpenStruct.new(id: -1, active?: true, suspended?: false, staged?: false, trust_level: 4)
+    assert_nil @service.status_for(staged_user)[:sweep_token]
+    assert_nil @service.status_for(system_user)[:sweep_token]
+    assert_equal "user_ineligible", @service.record_sweep!(staged_user, token: "abc")[:reason]
+    assert_equal "user_ineligible", @service.record_sweep!(system_user, token: "abc")[:reason]
+
+    # Simulate an in-flight concurrent sweep holding the per-user mutex
+    token = @service.status_for(@user)[:sweep_token]
+    @now += 5
+    @redis.set("winter_snow:user_mutex:#{@user.id}", "1", nx: true, ex: 10)
+    blocked = @service.record_sweep!(@user, token: token)
+    assert_equal false, blocked[:ok]
+    assert_equal "concurrent_sweep", blocked[:reason]
+
+    # Once mutex is released, the untouched token still succeeds cleanly
+    @redis.del("winter_snow:user_mutex:#{@user.id}")
+    ok = @service.record_sweep!(@user, token: token)
+    assert_equal true, ok[:ok]
+    assert_equal 1, ok[:season_sweeps]
+    assert_nil @redis.get("winter_snow:user_mutex:#{@user.id}")
   end
 
   def test_trust_level_and_suspended_gates

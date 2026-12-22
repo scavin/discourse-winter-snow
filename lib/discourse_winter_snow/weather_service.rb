@@ -9,6 +9,7 @@ module ::DiscourseWinterSnow
   class WeatherService
     TOKEN_TTL_SECONDS = 6 * 3600
     DAILY_LOCK_TTL_SECONDS = 48 * 3600
+    USER_MUTEX_TTL_SECONDS = 10
     TIMEZONE_CHANGE_COOLDOWN_SECONDS = 18 * 3600
 
     # Minimal fallback offsets when running outside Rails ActiveSupport::TimeZone
@@ -99,7 +100,7 @@ module ::DiscourseWinterSnow
       end
 
       token =
-        if eligible_for_badges?(user)
+        if eligible_for_badges?(user) && !readonly_mode?
           issue_sweep_token(
             user_id: user.id,
             date_str: today_str,
@@ -132,6 +133,7 @@ module ::DiscourseWinterSnow
       today_str = now.strftime("%Y-%m-%d")
 
       return { ok: false, reason: "inactive" } unless enabled? && active_date?(now)
+      return { ok: false, reason: "readonly" } if readonly_mode?
       return { ok: false, reason: "unauthenticated" } if user.nil?
       return { ok: false, reason: "user_ineligible" } unless active_user?(user)
       return { ok: false, reason: "trust_level_too_low" } unless meets_trust_level?(user)
@@ -153,12 +155,13 @@ module ::DiscourseWinterSnow
       )
       return { ok: false, reason: "invalid_signature" } unless secure_compare(sig, expected_sig)
 
-      t_key = token_redis_key(user.id, today_str, nonce)
+      t_key = active_token_redis_key(user.id, today_str)
       raw_payload = @redis.get(t_key)
       return { ok: false, reason: "token_expired_or_used" } unless raw_payload
 
       payload = JSON.parse(raw_payload)
-      if payload["issued_at"].to_i != issued_at ||
+      if !secure_compare(payload["nonce"].to_s, nonce) ||
+           payload["issued_at"].to_i != issued_at ||
            payload["weather"].to_s != weather ||
            payload["season"].to_s != season ||
            payload["timezone"].to_s != tz_name
@@ -174,63 +177,73 @@ module ::DiscourseWinterSnow
         }
       end
 
-      # Atomically consume single-use nonce (prevents replay)
-      consumed = @redis.del(t_key)
-      return { ok: false, reason: "token_already_used" } unless consumed.to_i == 1
+      # Per-user short atomic mutex closes cross-timezone concurrent race windows on PluginStore
+      mutex_key = user_mutex_redis_key(user.id)
+      unless acquire_lock(mutex_key, USER_MUTEX_TTL_SECONDS)
+        return { ok: false, reason: "concurrent_sweep" }
+      end
 
-      # Atomic per-user daily lock (prevents concurrent race double-counting)
-      lock_key = daily_lock_redis_key(user.id, season, today_str)
-      lock_acquired = acquire_daily_lock(lock_key)
+      begin
+        # Atomically consume single-use token (prevents replay)
+        consumed = @redis.del(t_key)
+        return { ok: false, reason: "token_already_used" } unless consumed.to_i == 1
 
-      record = load_user_record(user.id, season)
-      dates = Array(record["dates"])
-      blizzard_dates = Array(record["blizzard_dates"])
+        # Atomic per-user daily lock (prevents concurrent race double-counting)
+        lock_key = daily_lock_redis_key(user.id, season, today_str)
+        lock_acquired = acquire_lock(lock_key, DAILY_LOCK_TTL_SECONDS)
 
-      if !lock_acquired ||
-           already_swept_or_past_date?(dates, today_str) ||
-           timezone_change_cooldown_active?(record, tz_name, now)
-        return {
+        record = load_user_record(user.id, season)
+        dates = Array(record["dates"])
+        blizzard_dates = Array(record["blizzard_dates"])
+
+        if !lock_acquired ||
+             already_swept_or_past_date?(dates, today_str) ||
+             timezone_change_cooldown_active?(record, tz_name, now)
+          return {
+            ok: true,
+            already_recorded: true,
+            weather: weather,
+            season: season,
+            season_sweeps: dates.length,
+            target_sweeps: target_sweeps,
+            granted_badges: [],
+          }
+        end
+
+        dates << today_str
+        blizzard_dates << today_str if weather == "blizzard" && !blizzard_dates.include?(today_str)
+
+        save_user_record(
+          user.id,
+          season,
+          {
+            "dates" => dates,
+            "blizzard_dates" => blizzard_dates,
+            "last_tz" => tz_name,
+            "last_sweep_at" => now.to_i,
+            "updated_at" => now.iso8601,
+          },
+        )
+
+        granted =
+          @badge_manager.grant_for_sweep!(
+            user,
+            season_sweeps: dates.length,
+            weather: weather,
+          )
+
+        {
           ok: true,
-          already_recorded: true,
+          already_recorded: false,
           weather: weather,
           season: season,
           season_sweeps: dates.length,
           target_sweeps: target_sweeps,
-          granted_badges: [],
+          granted_badges: granted,
         }
+      ensure
+        @redis.del(mutex_key)
       end
-
-      dates << today_str
-      blizzard_dates << today_str if weather == "blizzard" && !blizzard_dates.include?(today_str)
-
-      save_user_record(
-        user.id,
-        season,
-        {
-          "dates" => dates,
-          "blizzard_dates" => blizzard_dates,
-          "last_tz" => tz_name,
-          "last_sweep_at" => now.to_i,
-          "updated_at" => now.iso8601,
-        },
-      )
-
-      granted =
-        @badge_manager.grant_for_sweep!(
-          user,
-          season_sweeps: dates.length,
-          weather: weather,
-        )
-
-      {
-        ok: true,
-        already_recorded: false,
-        weather: weather,
-        season: season,
-        season_sweeps: dates.length,
-        target_sweeps: target_sweeps,
-        granted_badges: granted,
-      }
     rescue JSON::ParserError
       { ok: false, reason: "invalid_token_payload" }
     end
@@ -411,9 +424,16 @@ module ::DiscourseWinterSnow
     end
 
     def active_user?(user)
+      return false if user.respond_to?(:id) && user.id.to_i <= 0
+
       active = user.respond_to?(:active?) ? user.active? : true
       suspended = user.respond_to?(:suspended?) ? user.suspended? : false
-      active && !suspended
+      staged = user.respond_to?(:staged?) ? user.staged? : false
+      active && !suspended && !staged
+    end
+
+    def readonly_mode?
+      defined?(Discourse) && Discourse.respond_to?(:readonly_mode?) && Discourse.readonly_mode?
     end
 
     def meets_trust_level?(user)
@@ -427,6 +447,26 @@ module ::DiscourseWinterSnow
     end
 
     def issue_sweep_token(user_id:, date_str:, season:, weather:, tz_name:, now:)
+      t_key = active_token_redis_key(user_id, date_str)
+
+      # O(1) Redis memory: reuse existing active token for the same user/day/weather/timezone
+      existing_raw = @redis.get(t_key)
+      if existing_raw
+        begin
+          existing = JSON.parse(existing_raw)
+          if existing["token"].is_a?(String) &&
+               !existing["token"].empty? &&
+               existing["weather"].to_s == weather &&
+               existing["season"].to_s == season &&
+               existing["timezone"].to_s == tz_name &&
+               existing["issued_at"].to_i > 0
+            return existing["token"]
+          end
+        rescue JSON::ParserError
+          # Regenerate corrupted token payload below
+        end
+      end
+
       nonce = SecureRandom.hex(16)
       issued_at = now.to_i
       sig = sign_token(
@@ -437,14 +477,17 @@ module ::DiscourseWinterSnow
         weather: weather,
         tz_name: tz_name,
       )
+      token = "#{nonce}.#{issued_at}.#{sig}"
       payload = {
+        token: token,
+        nonce: nonce,
         issued_at: issued_at,
         weather: weather,
         season: season,
         timezone: tz_name,
       }.to_json
-      @redis.setex(token_redis_key(user_id, date_str, nonce), TOKEN_TTL_SECONDS, payload)
-      "#{nonce}.#{issued_at}.#{sig}"
+      @redis.setex(t_key, TOKEN_TTL_SECONDS, payload)
+      token
     end
 
     def parse_token(token)
@@ -471,11 +514,26 @@ module ::DiscourseWinterSnow
 
     def signing_key
       custom = setting(:winter_snow_secret_salt, "").to_s.strip
-      base =
-        @secret_key_base ||
-          (defined?(Rails) && Rails.respond_to?(:application) && Rails.application&.secret_key_base) ||
-          "discourse-winter-snow-fallback-key"
+      base = @secret_key_base.to_s.strip
+      if base.empty? && defined?(Rails) && Rails.respond_to?(:application)
+        base = Rails.application&.secret_key_base.to_s.strip
+      end
+      if base.empty?
+        base = persistent_fallback_secret
+      end
       "#{base}:#{custom}:discourse-winter-snow"
+    end
+
+    def persistent_fallback_secret
+      if @store
+        stored = @store.get(STORE_NAMESPACE, "auto_signing_secret").to_s.strip
+        return stored unless stored.empty?
+
+        generated = SecureRandom.hex(32)
+        @store.set(STORE_NAMESPACE, "auto_signing_secret", generated) unless readonly_mode?
+        return generated
+      end
+      @ephemeral_fallback_secret ||= SecureRandom.hex(32)
     end
 
     def secure_compare(a, b)
@@ -490,13 +548,17 @@ module ::DiscourseWinterSnow
       end
     end
 
-    def acquire_daily_lock(key)
-      result = @redis.set(key, "1", nx: true, ex: DAILY_LOCK_TTL_SECONDS)
+    def acquire_lock(key, ttl_seconds)
+      result = @redis.set(key, "1", nx: true, ex: ttl_seconds)
       result == true || result == "OK"
     end
 
-    def token_redis_key(user_id, date_str, nonce)
-      "winter_snow:token:#{user_id}:#{date_str}:#{nonce}"
+    def active_token_redis_key(user_id, date_str)
+      "winter_snow:active_token:#{user_id}:#{date_str}"
+    end
+
+    def user_mutex_redis_key(user_id)
+      "winter_snow:user_mutex:#{user_id}"
     end
 
     def daily_lock_redis_key(user_id, season, date_str)
