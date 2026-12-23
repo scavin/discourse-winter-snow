@@ -159,12 +159,25 @@ module ::DiscourseWinterSnow
         BadgeGranter.grant(badge, user)
 
         unless already_has
+          tier =
+            case badge.badge_type_id
+            when BadgeType::Gold
+              "gold"
+            when BadgeType::Silver
+              "silver"
+            else
+              "bronze"
+            end
+
           granted << {
             key: key,
             id: badge.id,
+            slug: badge.respond_to?(:slug) && !badge.slug.to_s.empty? ? badge.slug : "-",
             name: badge.name,
             description: badge.description,
             icon: badge.icon,
+            image_url: badge.respond_to?(:image_url) ? badge.image_url : nil,
+            tier: tier,
           }
         end
       end

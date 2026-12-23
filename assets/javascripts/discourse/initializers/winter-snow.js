@@ -1,5 +1,6 @@
 import { withPluginApi } from "discourse/lib/plugin-api";
 import { ajax } from "discourse/lib/ajax";
+import getURL from "discourse/lib/get-url";
 import { i18n } from "discourse-i18n";
 import {
   getDailyStorageKey,
@@ -108,10 +109,10 @@ function isElementInViewport(el) {
   return rect.width > 0 && rect.top >= 32 && rect.top <= window.innerHeight - 24;
 }
 
-function translate(key, fallback) {
+function translate(key, fallback, opts = null) {
   try {
     if (typeof i18n === "function") {
-      const value = i18n(key);
+      const value = opts ? i18n(key, opts) : i18n(key);
       if (value && !value.includes("missing")) {
         return value;
       }
@@ -119,7 +120,27 @@ function translate(key, fallback) {
   } catch {
     // ignore
   }
-  return fallback;
+  if (!opts) {
+    return fallback;
+  }
+  return String(fallback).replace(/%\{(\w+)\}/g, (_, k) =>
+    opts[k] != null ? String(opts[k]) : ""
+  );
+}
+
+function safeBadgeImageUrl(url) {
+  if (!url || typeof url !== "string") {
+    return null;
+  }
+  const trimmed = url.trim();
+  if (
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://")
+  ) {
+    return trimmed;
+  }
+  return null;
 }
 
 function createSnowSprites(isDark) {
@@ -825,6 +846,12 @@ class WinterSnowController {
             this.cachedStatus.should_snow = false;
             this.cachedStatus.sweep_token = null;
           }
+          if (Array.isArray(res.granted_badges) && res.granted_badges.length > 0) {
+            this.showBadgeToasts(res.granted_badges, {
+              seasonSweeps: Number(res.season_sweeps) || 1,
+              targetSweeps: Number(res.target_sweeps) || 5,
+            });
+          }
           return;
         }
 
@@ -869,6 +896,195 @@ class WinterSnowController {
     } else {
       this.sendSweepRequest(token, 0);
     }
+  }
+
+  ensureToastStack() {
+    let stack = document.getElementById("d-winter-snow-toast-stack");
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.id = "d-winter-snow-toast-stack";
+      stack.className = "d-winter-snow-toast-stack";
+      stack.setAttribute("role", "status");
+      stack.setAttribute("aria-live", "polite");
+      document.body.appendChild(stack);
+    }
+    return stack;
+  }
+
+  showBadgeToasts(badges, { seasonSweeps = 1, targetSweeps = 5 } = {}) {
+    if (!Array.isArray(badges) || badges.length === 0) {
+      return;
+    }
+
+    this.isDark = isDarkThemeActive();
+    document.documentElement.classList.toggle(
+      "d-winter-snow--dark",
+      this.isDark
+    );
+
+    badges.forEach((badge, idx) => {
+      setTimeout(() => {
+        this.renderSingleBadgeToast(badge, { seasonSweeps, targetSweeps });
+      }, idx * 260);
+    });
+  }
+
+  renderSingleBadgeToast(badge, { seasonSweeps = 1, targetSweeps = 5 } = {}) {
+    if (!badge || !badge.name) {
+      return;
+    }
+
+    const stack = this.ensureToastStack();
+    const durationMs = 6000;
+    const key = String(badge.key || "");
+    const tier =
+      badge.tier === "gold" || key === "blizzard_survivor"
+        ? "gold"
+        : badge.tier === "silver" || key === "snow_keeper"
+        ? "silver"
+        : "bronze";
+
+    const card = document.createElement("a");
+    card.className = `d-winter-snow-toast d-winter-snow-toast--${tier}`;
+    const badgePath = badge.id
+      ? `/badges/${encodeURIComponent(badge.id)}/${encodeURIComponent(badge.slug || "-")}`
+      : "/badges";
+    card.href = typeof getURL === "function" ? getURL(badgePath) : badgePath;
+    card.style.setProperty("--ws-progress-duration", `${durationMs}ms`);
+
+    const iconWrap = document.createElement("div");
+    iconWrap.className = "d-winter-snow-toast__icon";
+    const safeImg = safeBadgeImageUrl(badge.image_url);
+    if (safeImg) {
+      const img = document.createElement("img");
+      img.src = safeImg;
+      img.alt = String(badge.name);
+      img.width = 48;
+      img.height = 48;
+      iconWrap.appendChild(img);
+    } else {
+      const glyph = document.createElement("span");
+      glyph.className = "d-winter-snow-toast__glyph";
+      glyph.textContent = tier === "gold" ? "✨" : "❄️";
+      iconWrap.appendChild(glyph);
+    }
+
+    const body = document.createElement("div");
+    body.className = "d-winter-snow-toast__body";
+
+    const eyebrow = document.createElement("div");
+    eyebrow.className = "d-winter-snow-toast__eyebrow";
+    eyebrow.textContent =
+      key === "blizzard_survivor"
+        ? translate(
+            "winter_snow.toast_eyebrow_blizzard",
+            "✨ 解锁 1% 稀有冬季徽章"
+          )
+        : translate("winter_snow.toast_eyebrow", "❄️ 解锁冬日彩蛋徽章");
+
+    const title = document.createElement("div");
+    title.className = "d-winter-snow-toast__title";
+    title.textContent = String(badge.name);
+
+    const desc = document.createElement("div");
+    desc.className = "d-winter-snow-toast__desc";
+    desc.textContent = String(badge.description || "");
+
+    body.appendChild(eyebrow);
+    body.appendChild(title);
+    if (desc.textContent) {
+      body.appendChild(desc);
+    }
+
+    let metaText = "";
+    if (key === "first_sweep" && targetSweeps > 1 && seasonSweeps < targetSweeps) {
+      metaText = translate(
+        "winter_snow.toast_progress_hint",
+        "本季已扫雪 %{current} / %{target} 天 · 累计 %{target} 天可解锁冬日守雪人",
+        { current: seasonSweeps, target: targetSweeps }
+      );
+    } else if (key === "snow_keeper") {
+      metaText = translate(
+        "winter_snow.toast_keeper_complete",
+        "本季已完成 %{current} / %{target} 天扫雪 · 感谢整个冬天的陪伴",
+        { current: seasonSweeps, target: targetSweeps }
+      );
+    } else if (key === "blizzard_survivor") {
+      metaText = translate(
+        "winter_snow.toast_blizzard_hint",
+        "你亲手扫清了罕见的整页暴雪！"
+      );
+    }
+
+    if (metaText) {
+      const meta = document.createElement("div");
+      meta.className = "d-winter-snow-toast__meta";
+      meta.textContent = metaText;
+      body.appendChild(meta);
+    }
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "d-winter-snow-toast__close";
+    closeBtn.setAttribute(
+      "aria-label",
+      translate("winter_snow.toast_close", "关闭")
+    );
+    closeBtn.textContent = "×";
+
+    const bar = document.createElement("div");
+    bar.className = "d-winter-snow-toast__bar";
+
+    card.appendChild(iconWrap);
+    card.appendChild(body);
+    card.appendChild(closeBtn);
+    card.appendChild(bar);
+    stack.appendChild(card);
+
+    requestAnimationFrame(() => card.classList.add("is-visible"));
+
+    let remaining = durationMs;
+    let startedAt = Date.now();
+    let timer = null;
+    let dismissed = false;
+
+    const dismiss = () => {
+      if (dismissed) {
+        return;
+      }
+      dismissed = true;
+      clearTimeout(timer);
+      card.classList.remove("is-visible");
+      card.classList.add("is-leaving");
+      setTimeout(() => {
+        card.remove();
+        if (stack.childElementCount === 0) {
+          stack.remove();
+        }
+      }, 360);
+    };
+
+    const startTimer = () => {
+      startedAt = Date.now();
+      timer = setTimeout(dismiss, remaining);
+    };
+
+    card.addEventListener("mouseenter", () => {
+      clearTimeout(timer);
+      remaining = Math.max(400, remaining - (Date.now() - startedAt));
+    });
+    card.addEventListener("mouseleave", () => {
+      if (!dismissed) {
+        startTimer();
+      }
+    });
+    closeBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dismiss();
+    });
+
+    startTimer();
   }
 
   sweepAndStop(originX = null) {

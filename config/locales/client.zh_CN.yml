@@ -3,3 +3,9 @@ zh_CN:
     winter_snow:
       replay_menu_label: "再次下雪"
       replay_menu_title: "重温冬日飘雪（纯视觉效果，不计入徽章累计）"
+      toast_eyebrow: "❄️ 解锁冬日彩蛋徽章"
+      toast_eyebrow_blizzard: "✨ 解锁 1% 稀有冬季徽章"
+      toast_progress_hint: "本季已扫雪 %{current} / %{target} 天 · 累计 %{target} 天可解锁冬日守雪人"
+      toast_keeper_complete: "本季已完成 %{current} / %{target} 天扫雪 · 感谢整个冬天的陪伴"
+      toast_blizzard_hint: "你亲手扫清了罕见的整页暴雪！"
+      toast_close: "关闭"
