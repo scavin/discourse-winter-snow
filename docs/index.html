@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discourse Winter Snow — Interactive Demo</title>
+  <style>
+    :root {
+      --primary: #222222;
+      --primary-medium: #646464;
+      --primary-low-mid: #909090;
+      --primary-low: #e9e9e9;
+      --primary-very-low: #f7f7f7;
+      --secondary: #ffffff;
+      --header_background: #ffffff;
+      --tertiary: #0088cc;
+      --tertiary-hover: #006699;
+      --quaternary: #e45735;
+      --border: #e9e9e9;
+      --row-hover: #fafafa;
+      --badge-bg: #f1f3f5;
+      --control-bg: rgba(255, 255, 255, 0.92);
+      --control-border: rgba(148, 163, 184, 0.35);
+      --control-text: #1e293b;
+    }
+
+    body.d-winter-snow--dark {
+      --primary: #dddddd;
+      --primary-medium: #a6a6a6;
+      --primary-low-mid: #7a7a7a;
+      --primary-low: #3a3a3a;
+      --primary-very-low: #252525;
+      --secondary: #1e1e1e;
+      --header_background: #1a1a1a;
+      --tertiary: #38bdf8;
+      --tertiary-hover: #7dd3fc;
+      --border: #333333;
+      --row-hover: #242424;
+      --badge-bg: #2e2e2e;
+      --control-bg: rgba(24, 30, 41, 0.92);
+      --control-border: rgba(148, 163, 184, 0.25);
+      --control-text: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--secondary);
+      color: var(--primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+      min-height: 100vh;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Demo Control Banner */
+    .demo-bar {
+      position: sticky;
+      top: 0;
+      z-index: 10005;
+      background: var(--control-bg);
+      backdrop-filter: blur(12px) saturate(140%);
+      -webkit-backdrop-filter: blur(12px) saturate(140%);
+      border-bottom: 1px solid var(--control-border);
+      padding: 9px 16px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+    }
+
+    .demo-bar__inner {
+      max-width: 1110px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .demo-bar__brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--control-text);
+    }
+
+    .demo-bar__tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: #0284c7;
+    }
+
+    body.d-winter-snow--dark .demo-bar__tag { color: #7dd3fc; }
+
+    .demo-bar__actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .demo-btn {
+      appearance: none;
+      border: 1px solid var(--control-border);
+      background: var(--secondary);
+      color: var(--control-text);
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.16s ease;
+    }
+
+    .demo-btn:hover {
+      border-color: var(--tertiary);
+      color: var(--tertiary);
+    }
+
+    .demo-btn.is-active {
+      background: var(--tertiary);
+      border-color: var(--tertiary);
+      color: #ffffff;
+    }
+
+    .demo-btn--blizzard.is-active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+
+    .demo-btn--ghost { background: transparent; }
+
+    .demo-bar__links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+
+    .demo-bar__links a {
+      color: var(--tertiary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .demo-bar__links a:hover { text-decoration: underline; }
+
+    /* Simulated Discourse Header */
+    .d-header {
+      background: var(--header_background);
+      border-bottom: 1px solid var(--border);
+      height: 58px;
+      display: flex;
+      align-items: center;
+    }
+
+    .d-header__inner {
+      width: 100%;
+      max-width: 1110px;
+      margin: 0 auto;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .d-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    .d-logo svg { width: 28px; height: 28px; flex: 0 0 28px; }
+
+    .d-header__note {
+      font-size: 12px;
+      color: var(--primary-medium);
+      background: var(--primary-very-low);
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .d-header__right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .d-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+
+    .d-avatar--sm { width: 24px; height: 24px; font-size: 10.5px; }
+
+    /* Main Content Container */
+    .wrap {
+      max-width: 1110px;
+      margin: 0 auto;
+      padding: 20px 16px 84px;
+    }
+
+    .nav-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .nav-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .nav-pills li {
+      padding: 6px 12px;
+      font-size: 14px;
+      border-radius: 4px;
+      color: var(--primary-medium);
+      cursor: default;
+    }
+
+    .nav-pills li.active {
+      background: var(--quaternary);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .demo-tip {
+      font-size: 12.5px;
+      color: var(--primary-medium);
+      background: var(--primary-very-low);
+      border: 1px solid var(--border);
+      padding: 5px 11px;
+      border-radius: 8px;
+    }
+
+    /* Topic List Table */
+    .topic-list {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .topic-list thead th {
+      text-align: left;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--primary-low-mid);
+      padding: 8px 10px 10px;
+      border-bottom: 3px solid var(--primary-low);
+    }
+
+    .topic-list thead th.num { text-align: center; width: 74px; }
+
+    .topic-list-item {
+      border-bottom: 1px solid var(--border);
+      transition: background-color 0.35s ease;
+      position: relative;
+    }
+
+    .topic-list-item:hover { background-color: var(--row-hover); }
+    .topic-list-item td { padding: 13px 10px; vertical-align: middle; }
+
+    .topic-title-line {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pin-icon { font-size: 12px; color: var(--primary-low-mid); }
+
+    .topic-title {
+      color: var(--primary);
+      text-decoration: none;
+      font-size: 15.5px;
+      font-weight: 500;
+      line-height: 1.35;
+    }
+
+    .topic-title:hover { color: var(--tertiary); }
+
+    .topic-meta {
+      margin-top: 5px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .badge-category {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--primary-medium);
+      font-weight: 600;
+    }
+
+    .badge-category__dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .discourse-tag {
+      background: var(--badge-bg);
+      color: var(--primary-medium);
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+    }
+
+    .you-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.14);
+      color: #b45309;
+    }
+
+    body.d-winter-snow--dark .you-badge { color: #fbbf24; }
+
+    .posters-cell { width: 112px; white-space: nowrap; }
+    .posters-stack { display: flex; align-items: center; gap: 3px; }
+
+    .num-cell {
+      text-align: center;
+      color: var(--primary-medium);
+      font-size: 13.5px;
+      width: 74px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .num-cell.replies { font-weight: 600; color: #b85d19; }
+    body.d-winter-snow--dark .num-cell.replies { color: #f59e0b; }
+
+    .activity-cell {
+      text-align: center;
+      width: 74px;
+      color: var(--primary-medium);
+      font-size: 13px;
+    }
+
+    /* Snow Plugin Visual Styles */
+    #d-winter-snow-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    #d-winter-snow-frost {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9997;
+      opacity: 0;
+      transition: opacity 1.1s ease;
+      background: radial-gradient(
+        ellipse at center,
+        rgba(219, 239, 255, 0) 56%,
+        rgba(186, 224, 255, 0.24) 84%,
+        rgba(224, 242, 254, 0.46) 100%
+      );
+      box-shadow: inset 0 0 68px rgba(147, 197, 253, 0.34);
+    }
+
+    body.d-winter-snow--dark #d-winter-snow-frost {
+      background: radial-gradient(
+        ellipse at center,
+        rgba(15, 23, 42, 0) 54%,
+        rgba(147, 197, 253, 0.14) 84%,
+        rgba(186, 230, 253, 0.28) 100%
+      );
+      box-shadow: inset 0 0 80px rgba(125, 211, 252, 0.28);
+    }
+
+    #d-winter-snow-frost.is-active { opacity: 1; }
+    .d-winter-snow-host { position: relative; }
+
+    .d-winter-snow-ledge {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 100%;
+      pointer-events: none;
+      z-index: 12;
+      transition: opacity 0.45s ease;
+    }
+
+    .d-winter-snow-ledge canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .d-winter-snow-ledge.is-sweeping { opacity: 0; }
+    .topic-list-item.d-winter-snow-target { cursor: pointer; }
+
+    .topic-list-item.d-winter-snow-target--own { background-color: rgba(255, 248, 231, 0.38); }
+    body.d-winter-snow--dark .topic-list-item.d-winter-snow-target--own { background-color: rgba(251, 191, 36, 0.06); }
+
+    .topic-list-item.d-winter-snow-target--blizzard { background-color: rgba(224, 242, 254, 0.22); }
+    body.d-winter-snow--dark .topic-list-item.d-winter-snow-target--blizzard { background-color: rgba(125, 211, 252, 0.045); }
+
+    /* Bottom-left guest snowbank */
+    #d-winter-snow-drift {
+      position: fixed;
+      left: 0;
+      bottom: 0;
+      width: min(380px, 68vw);
+      height: 108px;
+      z-index: 9998;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+    }
+
+    #d-winter-snow-drift canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+
+    #d-winter-snow-drift .d-winter-snow-drift__hit {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 82%;
+      height: 76px;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      background: transparent;
+      cursor: pointer;
+      pointer-events: auto;
+      border-top-right-radius: 999px;
+    }
+
+    #d-winter-snow-drift.is-sweeping { opacity: 0; pointer-events: none; }
+
+    /* Sweep hint pill */
+    .d-winter-snow-hint {
+      position: absolute;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #334155;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.35;
+      white-space: nowrap;
+      cursor: pointer;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(4px);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      transition: opacity 0.45s ease, transform 0.45s ease, border-color 0.18s ease, color 0.18s ease;
+    }
+
+    .d-winter-snow-hint.is-visible {
+      opacity: 0.92;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .d-winter-snow-hint:hover {
+      opacity: 1;
+      color: #0284c7;
+      border-color: rgba(56, 189, 248, 0.6);
+    }
+
+    body.d-winter-snow--dark .d-winter-snow-hint {
+      background: rgba(24, 30, 41, 0.86);
+      border-color: rgba(148, 163, 184, 0.28);
+      color: #cbd5e1;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    body.d-winter-snow--dark .d-winter-snow-hint:hover {
+      color: #7dd3fc;
+      border-color: rgba(125, 211, 252, 0.55);
+    }
+
+    .d-winter-snow-hint--row { right: 10px; bottom: 8px; z-index: 15; }
+    .d-winter-snow-hint--drift { left: 14px; bottom: 52px; z-index: 2; }
+
+    /* Badge Unlock Toast */
+    .d-winter-snow-toast-stack {
+      position: fixed;
+      right: 20px;
+      bottom: 22px;
+      z-index: 10006;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: min(352px, calc(100vw - 24px));
+      pointer-events: none;
+    }
+
+    .d-winter-snow-toast {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 13px 34px 14px 14px;
+      border-radius: 14px;
+      pointer-events: auto;
+      text-decoration: none;
+      color: #1e293b;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px) saturate(140%);
+      -webkit-backdrop-filter: blur(14px) saturate(140%);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
+      opacity: 0;
+      transform: translateY(16px) scale(0.97);
+      transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+      --ws-accent: #cd7f32;
+      --ws-progress-duration: 6000ms;
+    }
+
+    body.d-winter-snow--dark .d-winter-snow-toast {
+      color: #f1f5f9;
+      background: rgba(24, 30, 41, 0.92);
+      border-color: rgba(148, 163, 184, 0.22);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .d-winter-snow-toast.is-visible { opacity: 1; transform: translateY(0) scale(1); }
+    .d-winter-snow-toast.is-leaving { opacity: 0; transform: translateY(8px) scale(0.98); pointer-events: none; }
+
+    .d-winter-snow-toast--bronze { --ws-accent: #cd7f32; }
+    .d-winter-snow-toast--silver { --ws-accent: #7ea6d8; }
+    .d-winter-snow-toast--gold {
+      --ws-accent: #eab308;
+      border-color: rgba(234, 179, 8, 0.52);
+      box-shadow: 0 12px 34px rgba(15, 23, 42, 0.16), 0 0 22px rgba(244, 196, 48, 0.18);
+    }
+
+    .d-winter-snow-toast__icon {
+      flex: 0 0 48px;
+      width: 48px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .d-winter-snow-toast__icon img { width: 48px; height: 48px; object-fit: contain; display: block; }
+    .d-winter-snow-toast__body { min-width: 0; flex: 1; }
+    .d-winter-snow-toast__eyebrow { font-size: 11px; font-weight: 600; color: var(--ws-accent); margin-bottom: 2px; }
+    .d-winter-snow-toast__title { font-size: 15px; font-weight: 700; line-height: 1.3; margin-bottom: 2px; }
+    .d-winter-snow-toast__desc { font-size: 12.5px; line-height: 1.4; color: #475569; }
+    body.d-winter-snow--dark .d-winter-snow-toast__desc { color: #94a3b8; }
+    .d-winter-snow-toast__meta { margin-top: 4px; font-size: 11.5px; color: #64748b; }
+    body.d-winter-snow--dark .d-winter-snow-toast__meta { color: #94a3b8; }
+
+    .d-winter-snow-toast__close {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 24px;
+      height: 24px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .d-winter-snow-toast__close:hover { background: rgba(148, 163, 184, 0.18); color: inherit; }
+
+    .d-winter-snow-toast__bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2.5px;
+      background: var(--ws-accent);
+      opacity: 0.72;
+      transform-origin: left center;
+      animation: d-ws-drain var(--ws-progress-duration) linear forwards;
+    }
+
+    .d-winter-snow-toast:hover .d-winter-snow-toast__bar { animation-play-state: paused; }
+
+    @keyframes d-ws-drain {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
+    }
+
+    @media (max-width: 720px) {
+      .posters-cell, .num-cell.views, th.posters, th.views { display: none; }
+      .d-header__note { display: none; }
+      .d-winter-snow-toast-stack { left: 0; right: 0; bottom: 0; width: 100%; }
+      .d-winter-snow-toast { border-radius: 16px 16px 0 0; border-left: 0; border-right: 0; border-bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="demo-bar">
+    <div class="demo-bar__inner">
+      <div class="demo-bar__brand">
+        <span>❄️ Discourse Winter Snow</span>
+        <span class="demo-bar__tag">Interactive Demo</span>
+      </div>
+      <div class="demo-bar__actions">
+        <button class="demo-btn is-active" id="btn-light" type="button">🌨️ Light Snow</button>
+        <button class="demo-btn demo-btn--blizzard" id="btn-blizzard" type="button">🌬️ 1% Blizzard</button>
+        <button class="demo-btn" id="btn-guest" type="button">👤 Guest Snow</button>
+        <button class="demo-btn" id="btn-toast" type="button">🏅 Badge Toast</button>
+        <button class="demo-btn demo-btn--ghost" id="btn-theme" type="button">🌙 Dark</button>
+        <button class="demo-btn demo-btn--ghost" id="btn-clear" type="button">Sweep All</button>
+      </div>
+      <div class="demo-bar__links">
+        <a href="https://github.com/scavin/discourse-winter-snow" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://meta.appinn.net" target="_blank" rel="noopener">Live Site</a>
+      </div>
+    </div>
+  </div>
+
+  <header class="d-header">
+    <div class="d-header__inner">
+      <a class="d-logo" href="https://meta.discourse.org/" target="_blank" rel="noopener">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path fill="#0088cc" d="M16.1 2C8.4 2 2 8.1 2 15.6V30l14.1-.02c7.7 0 13.9-6.1 13.9-13.9S23.8 2 16.1 2zm0 22.8c-2 0-3.9-.6-5.5-1.6l-5.2 1.3 1.5-4.7c-1-1.4-1.6-3.1-1.6-4.9 0-5 4.2-9 9.5-9s9.5 4 9.5 9-3.6 9.9-8.2 9.9z"/>
+        </svg>
+        <span>Discourse Meta</span>
+      </a>
+      <span class="d-header__note">Simulated with latest topics from meta.discourse.org (Dec 24, 2026)</span>
+      <div class="d-header__right">
+        <span class="d-avatar" style="background:#0284c7;" title="Demo User">S</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="nav-bar">
+      <ul class="nav-pills">
+        <li class="active">Latest</li>
+        <li>New</li>
+        <li>Top</li>
+        <li>Categories</li>
+      </ul>
+      <div class="demo-tip" id="demo-tip">
+        Wait a few seconds for snow to build up, then <strong>brush across</strong> or <strong>click</strong> the snowpile to sweep it!
+      </div>
+    </div>
+
+    <table class="topic-list">
+      <thead>
+        <tr>
+          <th>Topic</th>
+          <th class="posters"></th>
+          <th class="num">Replies</th>
+          <th class="num views">Views</th>
+          <th class="num">Activity</th>
+        </tr>
+      </thead>
+      <tbody id="topic-list-body"></tbody>
+    </table>
+  </main>
+
+  <div id="d-winter-snow-frost" aria-hidden="true"></div>
+  <canvas id="d-winter-snow-canvas" aria-hidden="true"></canvas>
+  <div class="d-winter-snow-toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script>
+    // Real latest topics fetched from https://meta.discourse.org/latest.json (Dec 24, 2026)
+    const TOPICS = [
+      { id: 1, title: "New to Discourse? Start here!", slug: "new-to-discourse-start-here", category: "Announcements", color: "#00AEEF", pinned: true, replies: 5, views: "123k", activity: "2013", posters: ["D"], tags: [] },
+      { id: 415684, title: "What’s your go-to user theme on Discourse?", slug: "what-s-your-go-to-user-theme-on-discourse", category: "General", color: "#8699A2", replies: 11, views: 352, activity: "5m", posters: ["K", "A", "S"], tags: [], isOwn: true },
+      { id: 420312, title: "Could self-hosting Discourse be made as easy as installing WordPress?", slug: "could-self-hosting-discourse-be-made-as-easy-as-installing-wordpress", category: "Development", color: "#222222", replies: 24, views: 267, activity: "37m", posters: ["D", "M", "S"], tags: [] },
+      { id: 420920, title: "Perpetual \"calendar'", slug: "perpetual-calendar", category: "Product Support", color: "#CE96C9", replies: 0, views: 9, activity: "39m", posters: ["M"], tags: [] },
+      { id: 420918, title: "Post reply button keeps a stale no-text class after resizing across the mobile breakpoint", slug: "post-reply-button-keeps-a-stale-no-text-class-after-resizing-across-the-mobile-breakpoint", category: "Bug", color: "#0088CC", replies: 0, views: 10, activity: "1h", posters: ["X"], tags: [] },
+      { id: 420129, title: "Forum helper bot replying twice to each new post", slug: "forum-helper-bot-replying-twice-to-each-new-post", category: "Product Support", color: "#CE96C9", replies: 13, views: 240, activity: "1h", posters: ["R", "A", "S"], tags: ["ai-plugin"] },
+      { id: 420905, title: "Updated to 2027.1, post rebuild issues", slug: "updated-to-2027-1-post-rebuild-issues", category: "Self-hosting", color: "#CE96C9", replies: 2, views: 41, activity: "4h", posters: ["M", "F"], tags: [] },
+      { id: 420893, title: "How to handle first-post moderation without discouraging new members?", slug: "how-to-handle-first-post-moderation-without-discouraging-new-members", category: "Community Building", color: "#12A89D", replies: 1, views: 38, activity: "5h", posters: ["T", "H"], tags: [] },
+      { id: 420906, title: "Avatar flair hides almost entire avatar in documentation replies", slug: "avatar-flair-hides-almost-entire-avatar-in-documentation-replies", category: "UX", color: "#0088CC", replies: 0, views: 19, activity: "5h", posters: ["R"], tags: ["doc-categories"] },
+      { id: 397407, title: "Managing AI credentials", slug: "managing-ai-credentials", category: "Site Management", color: "#EE9B3F", replies: 4, views: 365, activity: "6h", posters: ["S", "M"], tags: ["ai-plugin", "how-to"] },
+      { id: 420851, title: "Chat ignores pause notifications", slug: "chat-ignores-pause-notifications", category: "Bug", color: "#0088CC", replies: 1, views: 51, activity: "7h", posters: ["M", "B"], tags: ["chat", "pause-notifications"] },
+      { id: 220445, title: "Animated Avatar", slug: "animated-avatar", category: "Plugin", color: "#8080FF", replies: 62, views: "13.2k", activity: "2d", posters: ["F", "C", "R"], tags: ["experimental"] }
+    ];
+
+    const AVATAR_COLORS = ["#0284c7", "#0d9488", "#7c3aed", "#db2777", "#ea580c", "#475569", "#16a34a"];
+
+    const BADGES = [
+      {
+        tier: "bronze",
+        eyebrow: "❄️ Winter Easter Egg Unlocked",
+        title: "First Snow Sweeper",
+        desc: "Swept your first winter snowfall on the forum.",
+        meta: "1 / 5 winter days swept this season",
+        icon: "badges/first_sweep_bronze.png"
+      },
+      {
+        tier: "silver",
+        eyebrow: "❄️ Winter Easter Egg Unlocked",
+        title: "Winter Snow Keeper",
+        desc: "Swept winter snow on 5 distinct days this season.",
+        meta: "5 / 5 winter days swept this season",
+        icon: "badges/snow_keeper_silver.png"
+      },
+      {
+        tier: "gold",
+        eyebrow: "✨ Rare 1% Winter Badge Unlocked",
+        title: "Blizzard Survivor",
+        desc: "Encountered and cleared a rare 1% winter blizzard.",
+        meta: "Permanent 'Replay blizzard' unlocked in avatar menu",
+        icon: "badges/blizzard_survivor_gold.png"
+      }
+    ];
+
+    function renderTopics() {
+      const tbody = document.getElementById("topic-list-body");
+      tbody.innerHTML = TOPICS.map((t, idx) => {
+        const postersHtml = t.posters.map((ch, i) => {
+          const bg = AVATAR_COLORS[(idx + i * 2) % AVATAR_COLORS.length];
+          return `<span class="d-avatar d-avatar--sm" style="background:${bg};">${ch}</span>`;
+        }).join("");
+        const tagsHtml = t.tags.map((tag) => `<span class="discourse-tag">${tag}</span>`).join("");
+        const pinHtml = t.pinned ? `<span class="pin-icon" title="Pinned">📌</span>` : "";
+        const ownBadge = t.isOwn ? `<span class="you-badge">Your topic</span>` : "";
+        return `
+          <tr class="topic-list-item ${t.pinned ? "pinned" : ""}" data-topic-id="${t.id}" data-own="${t.isOwn ? "1" : "0"}">
+            <td class="main-link">
+              <div class="topic-title-line">
+                ${pinHtml}
+                <a class="topic-title" href="https://meta.discourse.org/t/${t.slug}/${t.id}" target="_blank" rel="noopener">${t.title}</a>
+              </div>
+              <div class="topic-meta">
+                <span class="badge-category"><span class="badge-category__dot" style="background:${t.color};"></span>${t.category}</span>
+                ${tagsHtml}
+                ${ownBadge}
+              </div>
+            </td>
+            <td class="posters-cell"><div class="posters-stack">${postersHtml}</div></td>
+            <td class="num-cell ${t.replies >= 10 ? "replies" : ""}">${t.replies}</td>
+            <td class="num-cell views">${t.views}</td>
+            <td class="activity-cell">${t.activity}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    renderTopics();
+
+    // --- Interactive Snow Engine ---
+    const canvas = document.getElementById("d-winter-snow-canvas");
+    const ctx = canvas.getContext("2d");
+    const frostEl = document.getElementById("d-winter-snow-frost");
+    const toastStack = document.getElementById("toast-stack");
+    const tipEl = document.getElementById("demo-tip");
+
+    let isDark = false;
+    let mode = "light";
+    let rafId = null;
+    let lastTime = 0;
+    let flakes = [];
+    let sparkles = [];
+    let ledges = [];
+    let drift = null;
+    let swept = false;
+    let badgeIndex = 0;
+    let brushedCount = 0;
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ledges.forEach((l) => l.resize());
+      if (drift) drift.resize();
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+
+    function createRowLedge(rowEl, isBlizzard) {
+      rowEl.classList.add("d-winter-snow-host", "d-winter-snow-target");
+      rowEl.classList.add(isBlizzard ? "d-winter-snow-target--blizzard" : "d-winter-snow-target--own");
+
+      const wrap = document.createElement("div");
+      wrap.className = "d-winter-snow-ledge";
+      const c = document.createElement("canvas");
+      wrap.appendChild(c);
+
+      const hint = document.createElement("button");
+      hint.type = "button";
+      hint.className = "d-winter-snow-hint d-winter-snow-hint--row";
+      hint.textContent = isBlizzard ? "Click to clear blizzard" : "Sweep snow";
+      wrap.appendChild(hint);
+
+      const firstTd = rowEl.querySelector("td");
+      firstTd.classList.add("d-winter-snow-host");
+      rowEl.appendChild(wrap);
+
+      const lctx = c.getContext("2d");
+      let w = 0, h = 0;
+      const grains = [];
+
+      function resize() {
+        const rect = rowEl.getBoundingClientRect();
+        w = Math.max(100, Math.floor(rect.width));
+        h = Math.max(40, Math.floor(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        c.width = Math.floor(w * dpr);
+        c.height = Math.floor(h * dpr);
+        lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        redraw();
+      }
+
+      function redraw() {
+        lctx.clearRect(0, 0, w, h);
+        for (const g of grains) {
+          lctx.beginPath();
+          lctx.fillStyle = isDark ? `rgba(241, 245, 249, ${g.a})` : `rgba(226, 238, 252, ${g.a})`;
+          lctx.arc(g.x, h - g.y, g.r, 0, Math.PI * 2);
+          lctx.fill();
+          if (!isDark) {
+            lctx.strokeStyle = `rgba(148, 163, 184, ${g.a * 0.25})`;
+            lctx.lineWidth = 0.6;
+            lctx.stroke();
+          }
+        }
+      }
+
+      function deposit(x, count = 3) {
+        if (grains.length > (isBlizzard ? 420 : 320)) return;
+        for (let i = 0; i < count; i++) {
+          const gx = Math.max(4, Math.min(w - 4, x + (Math.random() - 0.5) * 44));
+          const maxH = isBlizzard ? 11 : 13;
+          const nearby = grains.filter((g) => Math.abs(g.x - gx) < 12).length;
+          const gy = Math.min(maxH, 1.5 + nearby * 1.15 + Math.random() * 1.6);
+          grains.push({ x: gx, y: gy, r: 2.2 + Math.random() * 2.8, a: 0.78 + Math.random() * 0.2 });
+        }
+        if (grains.length >= 26) hint.classList.add("is-visible");
+        redraw();
+      }
+
+      function brushAt(clientX, clientY) {
+        const rect = rowEl.getBoundingClientRect();
+        const lx = clientX - rect.left;
+        const ly = clientY - rect.top;
+        if (ly < rect.height - 26 || ly > rect.height + 12) return;
+        let removed = 0;
+        for (let i = grains.length - 1; i >= 0; i--) {
+          if (Math.abs(grains[i].x - lx) < 28) {
+            const g = grains.splice(i, 1)[0];
+            spawnSparkle(rect.left + g.x, rect.top + h - g.y, 1);
+            removed++;
+          }
+        }
+        if (removed > 0) {
+          brushedCount += removed;
+          redraw();
+          if (brushedCount >= 65) sweepAll(true);
+        }
+      }
+
+      function onClick(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        sweepAll(true);
+      }
+
+      hint.addEventListener("click", onClick);
+      rowEl.addEventListener("click", onClick);
+      resize();
+
+      return {
+        rowEl, wrap, hint, resize, deposit, brushAt, redraw,
+        burstAll() {
+          const rect = rowEl.getBoundingClientRect();
+          for (let i = 0; i < Math.min(grains.length, 40); i += 2) {
+            const g = grains[i];
+            spawnSparkle(rect.left + g.x, rect.top + h - g.y, 1);
+          }
+          wrap.classList.add("is-sweeping");
+        },
+        destroy() {
+          rowEl.removeEventListener("click", onClick);
+          rowEl.classList.remove("d-winter-snow-target", "d-winter-snow-target--own", "d-winter-snow-target--blizzard");
+          wrap.remove();
+        }
+      };
+    }
+
+    function createDrift() {
+      const wrap = document.createElement("div");
+      wrap.id = "d-winter-snow-drift";
+      const c = document.createElement("canvas");
+      const hit = document.createElement("button");
+      hit.type = "button";
+      hit.className = "d-winter-snow-drift__hit";
+      hit.setAttribute("aria-label", "Sweep snow");
+      const hint = document.createElement("button");
+      hint.type = "button";
+      hint.className = "d-winter-snow-hint d-winter-snow-hint--drift";
+      hint.textContent = "Sweep snow";
+      wrap.appendChild(c);
+      wrap.appendChild(hit);
+      wrap.appendChild(hint);
+      document.body.appendChild(wrap);
+
+      const dctx = c.getContext("2d");
+      let w = 0, h = 0;
+      const grains = [];
+
+      function resize() {
+        const rect = wrap.getBoundingClientRect();
+        w = Math.max(120, Math.floor(rect.width));
+        h = Math.max(60, Math.floor(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        c.width = Math.floor(w * dpr);
+        c.height = Math.floor(h * dpr);
+        dctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        redraw();
+      }
+
+      function redraw() {
+        dctx.clearRect(0, 0, w, h);
+        for (const g of grains) {
+          dctx.beginPath();
+          dctx.fillStyle = isDark ? `rgba(241, 245, 249, ${g.a})` : `rgba(226, 238, 252, ${g.a})`;
+          dctx.arc(g.x, h - g.y, g.r, 0, Math.PI * 2);
+          dctx.fill();
+        }
+      }
+
+      function deposit(count = 4) {
+        if (grains.length > 480) return;
+        for (let i = 0; i < count; i++) {
+          const t = Math.random();
+          const gx = 4 + Math.pow(t, 1.45) * (w - 42);
+          const slope = Math.max(0.15, 1 - gx / (w - 28));
+          const gy = Math.random() * (34 * slope) + 2;
+          grains.push({ x: gx, y: gy, r: 2.6 + Math.random() * 4.2, a: 0.78 + Math.random() * 0.2 });
+        }
+        if (grains.length >= 28) hint.classList.add("is-visible");
+        redraw();
+      }
+
+      function brushAt(clientX, clientY) {
+        const rect = wrap.getBoundingClientRect();
+        const lx = clientX - rect.left;
+        const ly = clientY - rect.top;
+        if (lx < 0 || lx > rect.width || ly < 0 || ly > rect.height) return;
+        let removed = 0;
+        for (let i = grains.length - 1; i >= 0; i--) {
+          if (Math.abs(grains[i].x - lx) < 28 && Math.abs((h - grains[i].y) - ly) < 26) {
+            const g = grains.splice(i, 1)[0];
+            spawnSparkle(rect.left + g.x, rect.top + h - g.y, 1);
+            removed++;
+          }
+        }
+        if (removed > 0) {
+          brushedCount += removed;
+          redraw();
+          if (brushedCount >= 65) sweepAll(true);
+        }
+      }
+
+      function onSweep(e) {
+        e.preventDefault();
+        sweepAll(false);
+      }
+
+      hit.addEventListener("click", onSweep);
+      hint.addEventListener("click", onSweep);
+      resize();
+
+      return {
+        deposit, brushAt, resize, redraw,
+        burstAll() {
+          const rect = wrap.getBoundingClientRect();
+          for (let i = 0; i < Math.min(grains.length, 48); i += 2) {
+            const g = grains[i];
+            spawnSparkle(rect.left + g.x, rect.top + h - g.y, 1);
+          }
+          wrap.classList.add("is-sweeping");
+        },
+        destroy() { wrap.remove(); }
+      };
+    }
+
+    function spawnSparkle(x, y, count = 2) {
+      for (let i = 0; i < count; i++) {
+        sparkles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 210,
+          vy: -40 - Math.random() * 140,
+          r: 1.8 + Math.random() * 2.8,
+          life: 1,
+          decay: 1.2 + Math.random() * 0.9
+        });
+      }
+    }
+
+    function showToast(index) {
+      const b = BADGES[index % BADGES.length];
+      const el = document.createElement("div");
+      el.className = `d-winter-snow-toast d-winter-snow-toast--${b.tier}`;
+      el.innerHTML = `
+        <div class="d-winter-snow-toast__icon"><img src="${b.icon}" alt="${b.title}" /></div>
+        <div class="d-winter-snow-toast__body">
+          <div class="d-winter-snow-toast__eyebrow">${b.eyebrow}</div>
+          <div class="d-winter-snow-toast__title">${b.title}</div>
+          <div class="d-winter-snow-toast__desc">${b.desc}</div>
+          <div class="d-winter-snow-toast__meta">${b.meta}</div>
+        </div>
+        <button class="d-winter-snow-toast__close" type="button" aria-label="Close">&times;</button>
+        <div class="d-winter-snow-toast__bar"></div>
+      `;
+      toastStack.appendChild(el);
+      requestAnimationFrame(() => el.classList.add("is-visible"));
+
+      let timer = setTimeout(() => dismiss(), 6000);
+      function dismiss() {
+        clearTimeout(timer);
+        el.classList.add("is-leaving");
+        setTimeout(() => el.remove(), 380);
+      }
+      el.addEventListener("mouseenter", () => clearTimeout(timer));
+      el.addEventListener("mouseleave", () => { timer = setTimeout(dismiss, 2400); });
+      el.querySelector(".d-winter-snow-toast__close").addEventListener("click", dismiss);
+    }
+
+    function makeFlake(isBlizzard, randomY = false) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      return {
+        x: Math.random() * (w + 160) - 80,
+        y: randomY ? Math.random() * h : -10 - Math.random() * 40,
+        r: isBlizzard ? 1.8 + Math.random() * 3.4 : 2 + Math.random() * 3.2,
+        vy: isBlizzard ? 115 + Math.random() * 145 : 34 + Math.random() * 42,
+        vx: isBlizzard ? -95 - Math.random() * 65 : -8 + Math.random() * 16,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.55 + Math.random() * 0.42
+      };
+    }
+
+    function clearAll() {
+      ledges.forEach((l) => l.destroy());
+      ledges = [];
+      if (drift) { drift.destroy(); drift = null; }
+      frostEl.classList.remove("is-active");
+      flakes = [];
+      brushedCount = 0;
+      swept = true;
+    }
+
+    function sweepAll(withToast) {
+      if (swept) return;
+      swept = true;
+      const wasBlizzard = mode === "blizzard";
+      ledges.forEach((l) => l.burstAll());
+      if (drift) drift.burstAll();
+      frostEl.classList.remove("is-active");
+      setTimeout(() => {
+        ledges.forEach((l) => l.destroy());
+        ledges = [];
+        if (drift) { drift.destroy(); drift = null; }
+      }, 460);
+
+      if (withToast) {
+        showToast(wasBlizzard ? 2 : 0);
+      }
+      tipEl.innerHTML = wasBlizzard
+        ? `Blizzard cleared! Click <strong>1% Blizzard</strong> or <strong>Light Snow</strong> to replay.`
+        : `Snow swept! Click <strong>Light Snow</strong>, <strong>1% Blizzard</strong>, or <strong>Guest Snow</strong> to try another mode.`;
+    }
+
+    function setActiveButton(id) {
+      document.querySelectorAll("#btn-light, #btn-blizzard, #btn-guest").forEach((b) => b.classList.remove("is-active"));
+      if (id) document.getElementById(id)?.classList.add("is-active");
+    }
+
+    function startMode(newMode) {
+      clearAll();
+      mode = newMode;
+      swept = false;
+      brushedCount = 0;
+
+      const isBlizzard = mode === "blizzard";
+      const flakeCount = isBlizzard ? 110 : 38;
+      for (let i = 0; i < flakeCount; i++) {
+        flakes.push(makeFlake(isBlizzard, i < flakeCount * 0.35));
+      }
+
+      if (mode === "light") {
+        setActiveButton("btn-light");
+        const ownRow = document.querySelector('.topic-list-item[data-own="1"]');
+        if (ownRow) {
+          const ledge = createRowLedge(ownRow, false);
+          for (let i = 0; i < 6; i++) ledge.deposit(Math.random() * ownRow.offsetWidth, 3);
+          ledges.push(ledge);
+        }
+        tipEl.innerHTML = `<strong>Light Snow:</strong> Falling onto your topmost topic. Brush or click it to sweep &amp; unlock the Bronze badge.`;
+      } else if (mode === "blizzard") {
+        setActiveButton("btn-blizzard");
+        frostEl.classList.add("is-active");
+        const rows = Array.from(document.querySelectorAll(".topic-list-item:not(.pinned)")).slice(0, 7);
+        rows.forEach((row) => {
+          const ledge = createRowLedge(row, true);
+          for (let i = 0; i < 4; i++) ledge.deposit(Math.random() * row.offsetWidth, 2);
+          ledges.push(ledge);
+        });
+        tipEl.innerHTML = `<strong>1% Blizzard:</strong> Full-page wind streaks + frost vignette. Click any row to clear everything &amp; unlock the Gold badge!`;
+      } else if (mode === "guest") {
+        setActiveButton("btn-guest");
+        drift = createDrift();
+        for (let i = 0; i < 12; i++) drift.deposit(3);
+        tipEl.innerHTML = `<strong>Guest Snow:</strong> Anonymous visitors see soft snow pile up in the bottom-left corner with zero backend calls.`;
+      }
+
+      lastTime = performance.now();
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      const isBlizzard = mode === "blizzard";
+
+      for (let i = flakes.length - 1; i >= 0; i--) {
+        const f = flakes[i];
+        f.phase += dt * (isBlizzard ? 3.2 : 1.5);
+        f.x += (f.vx + Math.sin(f.phase) * (isBlizzard ? 26 : 18)) * dt;
+        f.y += f.vy * dt;
+
+        if (isBlizzard) {
+          ctx.beginPath();
+          ctx.strokeStyle = isDark ? `rgba(226, 232, 240, ${f.alpha * 0.65})` : `rgba(148, 197, 253, ${f.alpha * 0.65})`;
+          ctx.lineWidth = Math.max(1, f.r * 0.5);
+          ctx.moveTo(f.x, f.y);
+          ctx.lineTo(f.x + 12, f.y - 16);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.fillStyle = isDark ? `rgba(241, 245, 249, ${f.alpha})` : `rgba(186, 214, 245, ${f.alpha})`;
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (f.y > h + 16 || f.x < -100 || f.x > w + 100) {
+          if (!swept) {
+            if (ledges.length > 0 && Math.random() < 0.72) {
+              const target = ledges[Math.floor(Math.random() * ledges.length)];
+              target.deposit(Math.random() * target.rowEl.offsetWidth, isBlizzard ? 2 : 3);
+            } else if (drift && Math.random() < 0.85) {
+              drift.deposit(3);
+            }
+            flakes[i] = makeFlake(isBlizzard, false);
+          } else {
+            flakes.splice(i, 1);
+          }
+        }
+      }
+
+      for (let i = sparkles.length - 1; i >= 0; i--) {
+        const s = sparkles[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy += 320 * dt;
+        s.life -= s.decay * dt;
+        if (s.life <= 0) {
+          sparkles.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.fillStyle = isDark ? `rgba(248, 250, 252, ${s.life})` : `rgba(186, 224, 255, ${s.life})`;
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (flakes.length > 0 || sparkles.length > 0) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = null;
+      }
+    }
+
+    window.addEventListener("pointermove", (e) => {
+      if (swept) return;
+      ledges.forEach((l) => l.brushAt(e.clientX, e.clientY));
+      if (drift) drift.brushAt(e.clientX, e.clientY);
+    }, { passive: true });
+
+    document.getElementById("btn-light").addEventListener("click", () => startMode("light"));
+    document.getElementById("btn-blizzard").addEventListener("click", () => startMode("blizzard"));
+    document.getElementById("btn-guest").addEventListener("click", () => startMode("guest"));
+    document.getElementById("btn-toast").addEventListener("click", () => showToast(badgeIndex++));
+    document.getElementById("btn-clear").addEventListener("click", () => sweepAll(false));
+    document.getElementById("btn-theme").addEventListener("click", (e) => {
+      isDark = !isDark;
+      document.body.classList.toggle("d-winter-snow--dark", isDark);
+      e.currentTarget.textContent = isDark ? "☀️ Light" : "🌙 Dark";
+      ledges.forEach((l) => l.redraw());
+      if (drift) drift.redraw();
+    });
+
+    resizeCanvas();
+    startMode("light");
+  </script>
+</body>
+</html>
