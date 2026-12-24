@@ -9,3 +9,5 @@ zh_CN:
       toast_keeper_complete: "本季已完成 %{current} / %{target} 天扫雪 · 感谢整个冬天的陪伴"
       toast_blizzard_hint: "你亲手扫清了罕见的整页暴雪！"
       toast_close: "关闭"
+      sweep_hint: "❄️ 点一下扫雪"
+      sweep_row_hint: "❄️ 扫雪"

@@ -9,3 +9,5 @@ en:
       toast_keeper_complete: "Completed %{current} / %{target} winter sweeps this season"
       toast_blizzard_hint: "You cleared the rare full-page winter blizzard!"
       toast_close: "Close"
+      sweep_hint: "❄️ Tap to sweep snow"
+      sweep_row_hint: "❄️ Sweep"

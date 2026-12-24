@@ -112,7 +112,7 @@
     pointer-events: none;
   }
 
-  // Silent Easter-egg click zone (no visual hint or cursor change)
+  // Interactive bottom-left snowbank click zone
   .d-winter-snow-drift__hit {
     position: absolute;
     left: 0;
@@ -123,7 +123,7 @@
     padding: 0;
     margin: 0;
     background: transparent;
-    cursor: default;
+    cursor: pointer;
     pointer-events: auto;
     border-top-right-radius: 999px;
   }
@@ -132,6 +132,77 @@
     opacity: 0;
     pointer-events: none;
   }
+}
+
+// Subtle translucent sweep hint pill (fades in gently once snow piles up)
+.d-winter-snow-hint {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #334155;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  transition:
+    opacity 0.45s ease,
+    transform 0.45s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    background-color 0.18s ease;
+
+  &.is-visible {
+    opacity: 0.82;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+
+  &:hover {
+    opacity: 1;
+    color: #0284c7;
+    border-color: rgba(56, 189, 248, 0.55);
+  }
+
+  .d-winter-snow--dark & {
+    background: rgba(24, 30, 41, 0.82);
+    border-color: rgba(148, 163, 184, 0.28);
+    color: #cbd5e1;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
+
+    &:hover {
+      color: #7dd3fc;
+      border-color: rgba(125, 211, 252, 0.5);
+    }
+  }
+
+  &--drift {
+    left: 14px;
+    bottom: 52px;
+    z-index: 2;
+  }
+
+  &--row {
+    right: 10px;
+    bottom: 8px;
+    z-index: 2;
+  }
+}
+
+.is-sweeping .d-winter-snow-hint {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 // Badge unlock toast: desktop bottom-right corner; mobile full-width bottom edge

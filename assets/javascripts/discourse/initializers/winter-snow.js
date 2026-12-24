@@ -616,6 +616,8 @@ class WinterSnowController {
     this.cachedStatus = null;
     this.pendingSweepTimer = null;
     this.pendingReplay = false;
+    this.brushedGrainCount = 0;
+    this.hintTimer = null;
     this.sparkleRafId = null;
     this.statusRequestId = 0;
   }
@@ -721,9 +723,13 @@ class WinterSnowController {
   }
 
   clearTopicDecorations() {
+    clearTimeout(this.hintTimer);
+    this.hintTimer = null;
     for (const ledge of this.ledges) {
       if (ledge.rowEl && ledge.clickHandler) {
-        ledge.rowEl.removeEventListener("click", ledge.clickHandler);
+        ledge.rowEl.removeEventListener("click", ledge.clickHandler, {
+          capture: true,
+        });
       }
       ledge.el?.remove();
       ledge.rowEl?.classList.remove(
@@ -1087,7 +1093,21 @@ class WinterSnowController {
     startTimer();
   }
 
+  revealHints() {
+    for (const ledge of this.ledges) {
+      ledge.hintEl?.classList.add("is-visible");
+    }
+    this.driftEl
+      ?.querySelector(".d-winter-snow-hint")
+      ?.classList.add("is-visible");
+  }
+
   sweepAndStop(originX = null) {
+    if (this.stopRequested) {
+      return;
+    }
+    clearTimeout(this.hintTimer);
+    this.hintTimer = null;
     this.stopRequested = true;
     this.ensureOverlayCanvas();
     this.clearFrost();
@@ -1139,7 +1159,9 @@ class WinterSnowController {
       ledge.el?.classList.add("is-sweeping");
       ledge.rowEl?.classList.add("d-winter-snow-target--melted");
       if (ledge.rowEl && ledge.clickHandler) {
-        ledge.rowEl.removeEventListener("click", ledge.clickHandler);
+        ledge.rowEl.removeEventListener("click", ledge.clickHandler, {
+          capture: true,
+        });
       }
     }
 
@@ -1218,7 +1240,10 @@ class WinterSnowController {
     }
   }
 
-  addTopicLedge(rowEl, { highlightMode = null, maxGrains = null } = {}) {
+  addTopicLedge(
+    rowEl,
+    { highlightMode = null, maxGrains = null, showHint = false } = {}
+  ) {
     if (!rowEl) {
       return null;
     }
@@ -1237,6 +1262,20 @@ class WinterSnowController {
       : "d-winter-snow-ledge d-winter-snow-ledge--direct";
     const canvas = document.createElement("canvas");
     el.appendChild(canvas);
+
+    let hintEl = null;
+    if (showHint) {
+      hintEl = document.createElement("button");
+      hintEl.type = "button";
+      hintEl.className = "d-winter-snow-hint d-winter-snow-hint--row";
+      hintEl.textContent = translate("winter_snow.sweep_row_hint", "❄️ 扫雪");
+      hintEl.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.sweepAndStop(e.clientX);
+      });
+      el.appendChild(hintEl);
+    }
 
     let hostEl;
     let isDirect;
@@ -1272,12 +1311,13 @@ class WinterSnowController {
     const clickHandler = (e) => {
       this.sweepAndStop(e.clientX);
     };
-    rowEl.addEventListener("click", clickHandler);
+    rowEl.addEventListener("click", clickHandler, { capture: true });
 
     const ledge = {
       rowEl,
       hostEl,
       el,
+      hintEl,
       pile,
       isDirect,
       clickHandler,
@@ -1312,12 +1352,28 @@ class WinterSnowController {
     const hitBtn = document.createElement("button");
     hitBtn.type = "button";
     hitBtn.className = "d-winter-snow-drift__hit";
-    hitBtn.setAttribute("aria-hidden", "true");
-    hitBtn.tabIndex = -1;
+    hitBtn.setAttribute(
+      "aria-label",
+      translate("winter_snow.sweep_hint", "❄️ 点一下扫雪")
+    );
     hitBtn.addEventListener("click", (e) => {
       this.sweepAndStop(e.clientX);
     });
+    hitBtn.addEventListener("mouseenter", () => {
+      this.revealHints();
+    });
     drift.appendChild(hitBtn);
+
+    const hintBtn = document.createElement("button");
+    hintBtn.type = "button";
+    hintBtn.className = "d-winter-snow-hint d-winter-snow-hint--drift";
+    hintBtn.textContent = translate("winter_snow.sweep_hint", "❄️ 点一下扫雪");
+    hintBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.sweepAndStop(e.clientX);
+    });
+    drift.appendChild(hintBtn);
 
     document.body.appendChild(drift);
     this.driftEl = drift;
@@ -1398,6 +1454,8 @@ class WinterSnowController {
           14 + speed * 3.5
         );
         if (detached.length > 0) {
+          this.brushedGrainCount += detached.length;
+          this.revealHints();
           this.ensureOverlayCanvas();
           for (const g of detached) {
             this.puffs.push({
@@ -1411,6 +1469,14 @@ class WinterSnowController {
           }
           if (!this.sparkleRafId && !this.isRunning) {
             this.startSparkleLoop();
+          }
+          // Treat thorough brushing as a natural sweep gesture
+          if (
+            !this.stopRequested &&
+            (this.brushedGrainCount >= 65 ||
+              (this.brushedGrainCount >= 24 && pile.getGrainCount() <= 45))
+          ) {
+            this.sweepAndStop(px);
           }
         }
       };
@@ -1485,6 +1551,9 @@ class WinterSnowController {
     this.isReplaySession = Boolean(isReplay);
     this.sweepToken = isReplay || !currentUser ? null : sweepToken;
     this.sweepSubmitted = false;
+    this.brushedGrainCount = 0;
+    clearTimeout(this.hintTimer);
+    this.hintTimer = null;
 
     const effectiveWeather =
       !currentUser || isReplay ? "light" : weather === "blizzard" ? "blizzard" : "light";
@@ -1507,12 +1576,13 @@ class WinterSnowController {
       const blizzardRows = rows.slice(0, 12);
       if (blizzardRows.length > 0) {
         animationMode = "blizzard_all_rows";
-        for (const r of blizzardRows) {
+        blizzardRows.forEach((r, idx) => {
           this.addTopicLedge(r.element, {
             highlightMode: null,
             maxGrains: 1400,
+            showHint: idx === 0,
           });
-        }
+        });
       } else {
         animationMode = "bottom_left";
         this.attachBottomLeftDrift();
@@ -1533,12 +1603,18 @@ class WinterSnowController {
           selection.mode === "replied_topic") &&
         !isElementInViewport(landingRowEl)
       ) {
-        this.addTopicLedge(landingRowEl, { highlightMode: selection.mode });
+        this.addTopicLedge(landingRowEl, {
+          highlightMode: selection.mode,
+          showHint: true,
+        });
         animationMode = "bottom_left";
         landingRowEl = null;
         hasOffscreenRowEasterEgg = true;
       } else if (landingRowEl) {
-        this.addTopicLedge(landingRowEl, { highlightMode: selection.mode });
+        this.addTopicLedge(landingRowEl, {
+          highlightMode: selection.mode,
+          showHint: true,
+        });
       }
 
       if (animationMode === "bottom_left") {
@@ -1547,6 +1623,11 @@ class WinterSnowController {
     }
 
     this.attachGlobalListeners();
+    this.hintTimer = setTimeout(() => {
+      if (!this.stopRequested) {
+        this.revealHints();
+      }
+    }, 4500);
 
     const isMobile = window.innerWidth < 640;
     const baseCount = Math.max(
@@ -1865,6 +1946,10 @@ class WinterSnowController {
   }
 
   async checkAndStartForPage() {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      return;
+    }
+
     const reqId = ++this.statusRequestId;
 
     if (this.pendingReplay) {
