@@ -463,11 +463,26 @@ class WeatherServiceTest < Minitest::Test
     assert_equal "light", st_next[:weather]
     assert_equal true, st_next[:can_replay_blizzard]
 
-    # Next winter season (no blizzard_dates in new season, but still owns badge) -> still unlocked!
+    # Outside active window (e.g. Feb 11 right after Feb 10 expiry, and July) -> both hidden!
+    @now = Time.utc(2027, 2, 11, 10, 0, 0)
+    assert_equal false, @service.active_now?(@user)
+    assert_equal false, @service.can_replay_blizzard?(@user)
+
+    @now = Time.utc(2027, 7, 15, 10, 0, 0)
+    assert_equal false, @service.active_now?(@user)
+    assert_equal false, @service.can_replay_blizzard?(@user)
+
+    # Next winter season (no blizzard_dates in new season, but still owns badge) -> unlocked again!
     @now = Time.utc(2027, 12, 20, 10, 0, 0)
     st_next_winter = @service.status_for(@user)
     assert_equal "2027-2028", st_next_winter[:season]
     assert_equal "light", st_next_winter[:weather]
+    assert_equal true, @service.active_now?(@user)
     assert_equal true, st_next_winter[:can_replay_blizzard]
+
+    # When plugin is disabled -> both hidden immediately!
+    @settings[:winter_snow_enabled] = false
+    assert_equal false, @service.active_now?(@user)
+    assert_equal false, @service.can_replay_blizzard?(@user)
   end
 end

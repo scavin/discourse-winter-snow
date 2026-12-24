@@ -259,11 +259,20 @@ module ::DiscourseWinterSnow
       { ok: false, reason: "invalid_token_payload" }
     end
 
+    def active_now?(user = nil, tz_name: nil)
+      return false unless enabled?
+
+      resolved_tz = tz_name || resolve_timezone_for(user)
+      active_date?(current_server_time(user, tz_name: resolved_tz))
+    end
+
     def can_replay_blizzard?(user, today_weather: nil, record: nil, tz_name: nil)
       return false if user.nil? || !enabled?
 
       resolved_tz = tz_name || resolve_timezone_for(user)
       now = current_server_time(user, tz_name: resolved_tz)
+      return false unless active_date?(now)
+
       today_str = now.strftime("%Y-%m-%d")
       season = season_key(now)
 

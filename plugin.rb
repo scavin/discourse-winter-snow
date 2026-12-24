@@ -34,6 +34,12 @@ after_initialize do
     mount ::DiscourseWinterSnow::Engine, at: "/winter-snow"
   end
 
+  add_to_serializer(:current_user, :winter_snow_active) do
+    next false unless SiteSetting.winter_snow_enabled
+
+    ::DiscourseWinterSnow::WeatherService.new.active_now?(object)
+  end
+
   add_to_serializer(:current_user, :can_replay_blizzard) do
     next false unless SiteSetting.winter_snow_enabled
 

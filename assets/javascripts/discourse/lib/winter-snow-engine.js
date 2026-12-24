@@ -635,11 +635,23 @@ class WinterSnowController {
     this.sprites = createSnowSprites(this.isDark);
   }
 
+  isActiveForCurrentUser() {
+    if (!this.siteSettings.winter_snow_enabled) {
+      return false;
+    }
+    const currentUser = this.api.getCurrentUser?.();
+    if (typeof currentUser?.winter_snow_active === "boolean") {
+      return currentUser.winter_snow_active;
+    }
+    return isActiveDate(this.siteSettings.winter_snow_active_dates);
+  }
+
   ensureBlizzardReplayMenuItem() {
     if (
       this._blizzardMenuRegistered ||
       !this.canReplayBlizzard ||
-      !this.siteSettings.winter_snow_enable_replay_button
+      !this.siteSettings.winter_snow_enable_replay_button ||
+      !this.isActiveForCurrentUser()
     ) {
       return;
     }
@@ -702,7 +714,10 @@ class WinterSnowController {
   }
 
   registerAvatarMenuReplay() {
-    if (!this.siteSettings.winter_snow_enable_replay_button) {
+    if (
+      !this.siteSettings.winter_snow_enable_replay_button ||
+      !this.isActiveForCurrentUser()
+    ) {
       return;
     }
 
