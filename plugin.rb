@@ -3,8 +3,8 @@
 # name: discourse-winter-snow
 # about: Winter snowfall Easter egg with 1% rare Blizzard, avatar menu replay, and anti-cheat winter badges
 # meta_topic_id:
-# version: 1.0.0
-# authors: Antigravity
+# version: 1.1.0
+# authors: scavin
 # url: https://github.com/scavin/discourse-winter-snow
 # required_version: 2.7.0
 

@@ -1,40 +1,44 @@
-# Discourse Winter Snow Plugin (`discourse-winter-snow`)
+# Discourse Winter Snow (`discourse-winter-snow`)
 
-冬日飘雪彩蛋 + 1% 稀有暴雪 + 头像菜单重温 + 服务端防作弊冬季徽章插件（Discourse 2.7 / 3.x）。
+[中文说明 (Chinese README)](./README.zh_CN.md) | [Deployment Guide (中文)](./DEPLOY.md)
 
-## 核心功能
+A seasonal winter snowfall Easter egg plugin for Discourse (2.7+ / 3.x) with interactive snow sweeping, a 1% rare full-page Blizzard event, per-user timezone support, and three auto-created winter badges.
 
-- **普通小雪（每日首次访问自动触发）**：
-  - **已登录用户**：优先落到首页最上方自己发布的话题底线；若无则落到参与回复的话题底线；若都没有则落到屏幕左下角。
-  - **匿名游客**：仅展示柔和细雪并落到屏幕左下角，每日一次，不发徽章、不触发暴雪。
-  - **静默彩蛋体验**：没有任何“点击扫雪”提示，雪会持续自然飘落并慢慢堆积，**唯一停止条件是用户点击积雪扫雪**。
-- **1% 稀有暴雪彩蛋（登录用户专享）**：
-  - 服务端通过 `HMAC-SHA256(secret, "blizzard:season:date:user_id") % 100 < 1` 确定性抽签，防刷新刷概率。
-  - 暴雪时整页所有可见话题底线同时积雪，伴随斜向风雪丝与边缘霜晕；点击任意积雪行即可一键扫清全页。
-- **头像菜单「再次下雪」**：
-  - 登录用户点击右上角头像菜单中的 **「再次下雪」** 可随时纯视觉重温，不调用记分接口、不计入徽章。
-- **3 枚自动创建的冬季徽章（内置专属透明底徽章图）+ 服务端防作弊**：
-  1. **初雪扫雪者**（铜）：首次完成扫雪。
-  2. **冬日守雪人**（银）：同一冬季（默认 12 月 20 日至次年 2 月 10 日，跨年算同一季）累计 5 个不同日期完成扫雪。
-  3. **暴雪亲历者**（金）：遭遇并清扫 1% 稀有暴雪。
-  - **全球多时区友好**：默认优先使用每位已登录用户在 Discourse 个人设置中的时区（`user.user_option.timezone`），让全球不同国家的用户都在各自当地午夜 0 点迎来新一天与冬季生效窗口；未设置个人时区或游客自动回退到站点兜底时区（默认 `UTC`）。
-  - **防作弊**：单调递增日期校验 + 切换时区 18 小时冷却（防改时区刷多天）+ Redis 原子每日唯一锁 + HMAC 一次性签发 Token + 最短停留时间校验（默认 3 秒，前端遇 `too_early` 自动按 `retry_after` 补发）+ `RateLimiter` 限流 + 信任等级门槛。
+## Features
 
-## 本地测试机部署方式
+- **Daily snowfall on the homepage (Dec 20 to Feb 10 by default)**
+  - For logged-in users, snowflakes land and accumulate on the bottom border of their topmost own topic, falling back to their topmost replied topic, and finally to a snowbank at the bottom-left corner of the viewport.
+  - For anonymous visitors, soft snow accumulates at the bottom-left corner once per day without calling backend APIs or granting badges.
+  - Users can clear the snow either by clicking the snowpile (or the subtle sweep pill that appears after snow piles up) or by brushing it away with their cursor/finger.
+- **1% rare Blizzard event (logged-in users only)**
+  - Determined server-side via `HMAC-SHA256(secret, "blizzard:season:date:user_id") % 100 < chance`, so refreshing cannot reroll the odds.
+  - Snow accumulates across visible topic rows with angled wind streaks and a subtle frost vignette around the screen edges. Clearing any row sweeps the entire page.
+- **Three auto-created badges with bundled artwork**
+  - Created idempotently on boot using `SiteSetting.default_locale` (ships with English and Simplified Chinese locales) and automatically bound to three 256x256 transparent PNG icons (~9-13 KB each).
+  - Admins can rename, edit, or rebind any badge directly in **Admin > Settings > Plugins** (`winter_snow_*_badge_id`) without breaking automatic granting.
+- **Unlock toast notification**
+  - Displays a lightweight glassmorphic toast when a user unlocks any of the three badges (bottom-right on desktop, full-width bottom bar on mobile, auto-dismisses after 6 seconds, pauses on hover).
+- **Avatar menu replay**
+  - Logged-in users can trigger a pure visual replay anytime via "Let it snow again" in the user menu. Replays never call `/winter-snow/sweep.json` and do not count toward badges.
+- **Global multi-timezone support with anti-cheat protection**
+  - Uses each logged-in user's Discourse profile timezone (`user.user_option.timezone`) by default, falling back to `winter_snow_timezone` (`UTC`).
+  - Anti-cheat guards: monotonic recorded dates, 18-hour cooldown on timezone changes, O(1) per-user active Redis token key, per-user atomic mutex around `PluginStore`, minimum dwell time check (default 3s, with automatic client retry on `too_early`), `RateLimiter` on both endpoints, and `Cache-Control: no-store, private` + `Vary: Cookie`.
+- **Lightweight and respectful of system settings**
+  - Zero extra Ruby gems and zero database migrations.
+  - The snow engine is loaded dynamically via `import()` only inside the active date window. Outside winter, the initializer stays under 1 KB and skips all network requests, DOM nodes, and listeners.
+  - Automatically skips animation when `prefers-reduced-motion: reduce` is enabled.
 
-### 方式 A：本地 Discourse 源码开发环境（`bin/ember-cli` / `rails s`）
+## Bundled Badges
 
-将整个目录复制到 Discourse 源码的 `plugins/` 目录下：
+| Badge | Tier | Unlock Condition | Preview |
+| :--- | :--- | :--- | :---: |
+| **First Snow Sweeper** (`初雪扫雪者`) | Bronze | Sweep winter snow for the first time | <img src="data/badges/first_sweep_bronze.png" width="64" height="64" alt="First Snow Sweeper" /> |
+| **Winter Snow Keeper** (`冬日守雪人`) | Silver | Sweep snow on 5 distinct days in a single winter season | <img src="data/badges/snow_keeper_silver.png" width="64" height="64" alt="Winter Snow Keeper" /> |
+| **Blizzard Survivor** (`暴雪亲历者`) | Gold | Encounter and clear a rare 1% daily winter blizzard | <img src="data/badges/blizzard_survivor_gold.png" width="64" height="64" alt="Blizzard Survivor" /> |
 
-```bash
-cp -r discourse-winter-snow-plugin /path/to/discourse/plugins/discourse-winter-snow
-cd /path/to/discourse
-# 重启 Rails 与 Ember 服务，徽章会在启动时自动创建
-```
+## Installation
 
-### 方式 B：本地 Docker 版 Discourse（`/var/discourse`）
-
-1. 将插件推到 Git 仓库（或挂载到容器内），在 `containers/app.yml` 的 `hooks.after_code` 中加入：
+Add the repository URL to your container's `app.yml` file under `hooks.after_code`:
 
 ```yaml
 hooks:
@@ -42,20 +46,49 @@ hooks:
     - exec:
         cd: $home/plugins
         cmd:
+          - git clone https://github.com/discourse/docker_manager.git
           - git clone https://github.com/scavin/discourse-winter-snow.git
 ```
 
-2. 执行重建：
+Rebuild the container:
 
 ```bash
 cd /var/discourse
 ./launcher rebuild app
 ```
 
-## 测试机快速验收技巧
+On first boot, the plugin creates the three badges, uploads their icons through Discourse's `UploadCreator`, and fills their IDs into the plugin settings automatically. Subsequent updates can be applied through Discourse's Docker Manager (`/admin/upgrade`) without a full container rebuild.
 
-在 Discourse 后台 **管理 → 设置 → 插件** 中搜索 `winter_snow`：
+## Site Settings
 
-- `winter_snow_active_dates`：默认 `12-20..02-10`（12 月 20 日至次年 2 月 10 日）；测试非冬季日期时可**留空**（全年开启）。
-- `winter_snow_test_force_weather`：可临时设为 `blizzard` 立即体验全页暴雪与「暴雪亲历者」徽章，测完后清空恢复 1% 概率。
-- `winter_snow_sweeps_for_keeper_badge`：测试「冬日守雪人」徽章时可临时改成 `1` 或 `2`。
+Search `winter_snow` under **Admin > Settings > Plugins**:
+
+| Setting | Default | Description |
+| :--- | :--- | :--- |
+| `winter_snow_enabled` | `true` | Master toggle for snowfall and badges |
+| `winter_snow_active_dates` | `12-20..02-10` | Active date range (`MM-DD..MM-DD`, cross-year supported). Leave blank to run year-round for testing |
+| `winter_snow_use_user_timezone` | `true` | Use each logged-in user's Discourse profile timezone for daily reset and active date checks |
+| `winter_snow_timezone` | `UTC` | Fallback IANA timezone for guests or users without a profile timezone |
+| `winter_snow_skip_pinned_topics` | `true` | Skip pinned topics when selecting the user's topmost topic |
+| `winter_snow_snowflake_density` | `34` | Desktop light-snow flake count (12-90) |
+| `winter_snow_enable_replay_button` | `true` | Add "Let it snow again" to the logged-in user avatar menu |
+| `winter_snow_blizzard_chance_percent` | `1` | Server-side daily Blizzard chance percentage (0-100) |
+| `winter_snow_sweeps_for_keeper_badge` | `5` | Distinct winter days required for Winter Snow Keeper |
+| `winter_snow_min_dwell_seconds` | `3` | Minimum seconds between page load and sweep submission |
+| `winter_snow_min_trust_level` | `0` | Minimum trust level required to earn winter badges (0-4) |
+| `winter_snow_secret_salt` | `""` | Optional extra salt mixed into HMAC rolls and tokens |
+| `winter_snow_test_force_weather` | `""` | QA override (`""`, `light`, or `blizzard`). Leave blank in production |
+| `winter_snow_first_sweep_badge_id` | `0` | Auto-filled Bronze badge ID (set a custom badge ID to override) |
+| `winter_snow_snow_keeper_badge_id` | `0` | Auto-filled Silver badge ID (set a custom badge ID to override) |
+| `winter_snow_blizzard_badge_id` | `0` | Auto-filled Gold badge ID (set a custom badge ID to override) |
+
+## Testing
+
+```bash
+ruby test/weather_service_test.rb
+node --test test/winter-snow-core.test.mjs
+```
+
+## License
+
+MIT
