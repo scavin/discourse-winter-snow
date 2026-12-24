@@ -25,7 +25,7 @@ A seasonal winter snowfall Easter egg plugin for Discourse (2.7+ / 3.x) with int
   - Anti-cheat guards: monotonic recorded dates, 18-hour cooldown on timezone changes, O(1) per-user active Redis token key, per-user atomic mutex around `PluginStore`, minimum dwell time check (default 3s, with automatic client retry on `too_early`), `RateLimiter` on both endpoints, and `Cache-Control: no-store, private` + `Vary: Cookie`.
 - **Lightweight and respectful of system settings**
   - Zero extra Ruby gems and zero database migrations.
-  - The snow engine is loaded dynamically via `import()` only inside the active date window. Outside winter, the initializer stays under 1 KB and skips all network requests, DOM nodes, and listeners.
+  - Uses Discourse `staticModules: true` (`about.json`) with dynamic `import()` so the snow engine (~9.2 KB Brotli) is only fetched inside the active date window. Outside winter (or when `prefers-reduced-motion: reduce` is enabled), only the ~1.6 KB Brotli initializer/date-check entry loads, with zero network requests, DOM nodes, or listeners.
   - Automatically skips animation when `prefers-reduced-motion: reduce` is enabled.
 
 ## Bundled Badges
