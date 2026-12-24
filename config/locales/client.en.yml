@@ -3,6 +3,8 @@ en:
     winter_snow:
       replay_menu_label: "Let it snow again"
       replay_menu_title: "Replay winter snowfall (visual only, does not count toward badges)"
+      replay_blizzard_menu_label: "Replay blizzard"
+      replay_blizzard_menu_title: "Replay the rare winter blizzard (unlocked by Blizzard Survivor badge; visual only)"
       toast_eyebrow: "❄️ Winter Easter Egg Unlocked"
       toast_eyebrow_blizzard: "✨ Rare 1% Winter Badge Unlocked"
       toast_progress_hint: "%{current} / %{target} winter days swept this season"

@@ -87,6 +87,12 @@ class FakeBadgeManager
     end
     newly
   end
+
+  def user_has_blizzard_badge?(user)
+    return false unless user
+
+    !!@awarded[[user.id, "blizzard_survivor"]]
+  end
 end
 
 require_relative "../lib/discourse_winter_snow/badge_manager"
@@ -428,5 +434,40 @@ class WeatherServiceTest < Minitest::Test
     st_back = @service.status_for(hopper)
     assert_equal false, st_back[:should_snow]
     assert_equal true, st_back[:already_swept_today]
+  end
+
+  def test_blizzard_replay_unlocked_by_badge_or_todays_blizzard
+    assert_equal false, @service.can_replay_blizzard?(nil)
+    assert_equal false, @service.status_for(nil)[:can_replay_blizzard]
+
+    @settings[:winter_snow_test_force_weather] = "light"
+    st_light = @service.status_for(@user)
+    assert_equal false, st_light[:can_replay_blizzard]
+
+    # Today hits Blizzard -> immediately unlocked for replay
+    @settings[:winter_snow_test_force_weather] = "blizzard"
+    st_blizz = @service.status_for(@user)
+    assert_equal true, st_blizz[:can_replay_blizzard]
+
+    # Sweep Blizzard to earn the Blizzard Survivor badge
+    @now += 4
+    res = @service.record_sweep!(@user, token: st_blizz[:sweep_token])
+    assert_equal true, res[:ok]
+    assert_equal true, res[:can_replay_blizzard]
+    assert_includes res[:granted_badges].map { |b| b[:key] }, "blizzard_survivor"
+
+    # Next day on a normal light-snow day -> still unlocked permanently
+    @now = Time.utc(2026, 12, 23, 10, 0, 0)
+    @settings[:winter_snow_test_force_weather] = "light"
+    st_next = @service.status_for(@user)
+    assert_equal "light", st_next[:weather]
+    assert_equal true, st_next[:can_replay_blizzard]
+
+    # Next winter season (no blizzard_dates in new season, but still owns badge) -> still unlocked!
+    @now = Time.utc(2027, 12, 20, 10, 0, 0)
+    st_next_winter = @service.status_for(@user)
+    assert_equal "2027-2028", st_next_winter[:season]
+    assert_equal "light", st_next_winter[:weather]
+    assert_equal true, st_next_winter[:can_replay_blizzard]
   end
 end

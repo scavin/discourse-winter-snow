@@ -34,6 +34,12 @@ after_initialize do
     mount ::DiscourseWinterSnow::Engine, at: "/winter-snow"
   end
 
+  add_to_serializer(:current_user, :can_replay_blizzard) do
+    next false unless SiteSetting.winter_snow_enabled
+
+    ::DiscourseWinterSnow::WeatherService.new.can_replay_blizzard?(object)
+  end
+
   begin
     if defined?(ActiveRecord::Base) &&
          ActiveRecord::Base.connection.table_exists?("badges") &&

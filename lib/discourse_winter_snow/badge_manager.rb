@@ -185,6 +185,30 @@ module ::DiscourseWinterSnow
       granted
     end
 
+    def self.user_has_blizzard_badge?(user)
+      return false unless user && defined?(UserBadge) && defined?(Badge)
+
+      spec = BADGE_SPECS["blizzard_survivor"]
+      configured_id = configured_badge_id(spec)
+      if configured_id > 0
+        return UserBadge.exists?(user_id: user.id, badge_id: configured_id)
+      end
+
+      stored = PluginStore.get(STORE_NAMESPACE, STORE_KEY)
+      stored = stored.is_a?(Hash) ? stored : {}
+      badge_id = stored["blizzard_survivor"].to_i
+      if badge_id > 0
+        return UserBadge.exists?(user_id: user.id, badge_id: badge_id)
+      end
+
+      badge = find_badge_by_key("blizzard_survivor", stored, spec)
+      return false unless badge
+
+      UserBadge.exists?(user_id: user.id, badge_id: badge.id)
+    rescue => _e
+      false
+    end
+
     def self.find_badge_by_key(key, stored, spec)
       if stored[key]
         badge = Badge.find_by(id: stored[key])

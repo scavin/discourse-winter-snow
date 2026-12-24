@@ -19,7 +19,7 @@ A seasonal winter snowfall Easter egg plugin for Discourse (2.7+ / 3.x) with int
 - **Unlock toast notification**
   - Displays a lightweight glassmorphic toast when a user unlocks any of the three badges (bottom-right on desktop, full-width bottom bar on mobile, auto-dismisses after 6 seconds, pauses on hover).
 - **Avatar menu replay**
-  - Logged-in users can trigger a pure visual replay anytime via "Let it snow again" in the user menu. Replays never call `/winter-snow/sweep.json` and do not count toward badges.
+  - Logged-in users can trigger a pure visual light-snow replay anytime via "Let it snow again" in the user menu. Users who encounter a blizzard today or own the **Blizzard Survivor** badge also permanently unlock a **"Replay blizzard"** menu item. Replays never call `/winter-snow/sweep.json` and do not count toward badges.
 - **Global multi-timezone support with anti-cheat protection**
   - Uses each logged-in user's Discourse profile timezone (`user.user_option.timezone`) by default, falling back to `winter_snow_timezone` (`UTC`).
   - Anti-cheat guards: monotonic recorded dates, 18-hour cooldown on timezone changes, O(1) per-user active Redis token key, per-user atomic mutex around `PluginStore`, minimum dwell time check (default 3s, with automatic client retry on `too_early`), `RateLimiter` on both endpoints, and `Cache-Control: no-store, private` + `Vary: Cookie`.

@@ -608,6 +608,10 @@ class WinterSnowController {
     this.isDark = false;
     this.currentWeather = "light";
     this.isReplaySession = false;
+    this.canReplayBlizzard = Boolean(
+      api.getCurrentUser?.()?.can_replay_blizzard
+    );
+    this._blizzardMenuRegistered = false;
     this.sweepToken = null;
     this.sweepSubmitted = false;
     this.statusReceivedAt = 0;
@@ -615,6 +619,7 @@ class WinterSnowController {
     this.cachedStatus = null;
     this.pendingSweepTimer = null;
     this.pendingReplay = false;
+    this.pendingReplayWeather = "light";
     this.brushedGrainCount = 0;
     this.hintTimer = null;
     this.sparkleRafId = null;
@@ -628,6 +633,72 @@ class WinterSnowController {
       this.isDark
     );
     this.sprites = createSnowSprites(this.isDark);
+  }
+
+  ensureBlizzardReplayMenuItem() {
+    if (
+      this._blizzardMenuRegistered ||
+      !this.canReplayBlizzard ||
+      !this.siteSettings.winter_snow_enable_replay_button
+    ) {
+      return;
+    }
+
+    const currentUser = this.api.getCurrentUser?.();
+    if (!currentUser) {
+      return;
+    }
+
+    if (typeof this.api.addQuickAccessProfileItem === "function") {
+      try {
+        this.api.addQuickAccessProfileItem({
+          icon: "wind",
+          className: "winter-snow-replay-blizzard",
+          content: translate(
+            "winter_snow.replay_blizzard_menu_label",
+            "重温暴雪"
+          ),
+          href: "#winter-snow-replay-blizzard",
+        });
+        this._blizzardMenuRegistered = true;
+      } catch {
+        // ignore if unavailable on older themes
+      }
+    }
+  }
+
+  triggerVisualReplay(weather = "light") {
+    const requestedWeather =
+      weather === "blizzard" && this.canReplayBlizzard ? "blizzard" : "light";
+
+    // Pure visual replay only — never calls POST /winter-snow/sweep.json
+    if (isHomepageRoute(this.api)) {
+      this.run({
+        isReplay: true,
+        weather: requestedWeather,
+        sweepToken: null,
+      });
+      return;
+    }
+
+    // Navigate back to homepage first so replay lands cleanly on topic rows
+    try {
+      const router = this.api.container.lookup("service:router");
+      if (router && typeof router.transitionTo === "function") {
+        this.pendingReplay = true;
+        this.pendingReplayWeather = requestedWeather;
+        router.transitionTo("discovery.latest");
+        return;
+      }
+    } catch {
+      // fallback to local replay if router unavailable
+    }
+
+    this.run({
+      isReplay: true,
+      weather: requestedWeather,
+      sweepToken: null,
+    });
   }
 
   registerAvatarMenuReplay() {
@@ -655,11 +726,26 @@ class WinterSnowController {
       }
     }
 
+    this.ensureBlizzardReplayMenuItem();
+
     if (!this._replayClickBound) {
       this._replayClickBound = true;
       document.addEventListener(
         "click",
         (e) => {
+          const blizzardTrigger = e.target?.closest?.(
+            ".winter-snow-replay-blizzard a, a.winter-snow-replay-blizzard, .winter-snow-replay-blizzard button, button.winter-snow-replay-blizzard"
+          );
+          if (blizzardTrigger) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.body.click();
+            if (this.canReplayBlizzard) {
+              this.triggerVisualReplay("blizzard");
+            }
+            return;
+          }
+
           const trigger = e.target?.closest?.(
             ".winter-snow-replay a, a.winter-snow-replay, .winter-snow-replay button, button.winter-snow-replay"
           );
@@ -669,34 +755,7 @@ class WinterSnowController {
           e.preventDefault();
           e.stopPropagation();
           document.body.click();
-
-          // Pure visual replay only — never calls POST /winter-snow/sweep.json
-          if (isHomepageRoute(this.api)) {
-            this.run({
-              isReplay: true,
-              weather: "light",
-              sweepToken: null,
-            });
-            return;
-          }
-
-          // Navigate back to homepage first so replay lands cleanly on topic rows
-          try {
-            const router = this.api.container.lookup("service:router");
-            if (router && typeof router.transitionTo === "function") {
-              this.pendingReplay = true;
-              router.transitionTo("discovery.latest");
-              return;
-            }
-          } catch {
-            // fallback to local replay if router unavailable
-          }
-
-          this.run({
-            isReplay: true,
-            weather: "light",
-            sweepToken: null,
-          });
+          this.triggerVisualReplay("light");
         },
         { capture: true }
       );
@@ -846,10 +905,17 @@ class WinterSnowController {
         if (res?.ok) {
           this.sweepSubmitted = true;
           this.sweepToken = null;
+          if (res.can_replay_blizzard) {
+            this.canReplayBlizzard = true;
+            this.ensureBlizzardReplayMenuItem();
+          }
           if (this.cachedStatus) {
             this.cachedStatus.already_swept_today = true;
             this.cachedStatus.should_snow = false;
             this.cachedStatus.sweep_token = null;
+            if (res.can_replay_blizzard) {
+              this.cachedStatus.can_replay_blizzard = true;
+            }
           }
           if (Array.isArray(res.granted_badges) && res.granted_badges.length > 0) {
             this.showBadgeToasts(res.granted_badges, {
@@ -1555,7 +1621,15 @@ class WinterSnowController {
     this.hintTimer = null;
 
     const effectiveWeather =
-      !currentUser || isReplay ? "light" : weather === "blizzard" ? "blizzard" : "light";
+      !currentUser
+        ? "light"
+        : isReplay
+        ? weather === "blizzard" && this.canReplayBlizzard
+          ? "blizzard"
+          : "light"
+        : weather === "blizzard"
+        ? "blizzard"
+        : "light";
     const isBlizzard = effectiveWeather === "blizzard";
     this.currentWeather = effectiveWeather;
 
@@ -1952,10 +2026,12 @@ class WinterSnowController {
     const reqId = ++this.statusRequestId;
 
     if (this.pendingReplay) {
+      const replayWeather = this.pendingReplayWeather || "light";
       this.pendingReplay = false;
+      this.pendingReplayWeather = "light";
       this.waitForRowsAndRun(reqId, {
         isReplay: true,
-        weather: "light",
+        weather: replayWeather,
         sweepToken: null,
       });
       return;
@@ -1996,6 +2072,10 @@ class WinterSnowController {
       this.cachedStatus.today === getLocalDateStamp() &&
       Date.now() - this.statusReceivedAt < 5 * 60 * 1000
     ) {
+      if (this.cachedStatus.can_replay_blizzard) {
+        this.canReplayBlizzard = true;
+        this.ensureBlizzardReplayMenuItem();
+      }
       if (!this.cachedStatus.active || !this.cachedStatus.should_snow) {
         return;
       }
@@ -2018,6 +2098,10 @@ class WinterSnowController {
         ...status,
         userId: currentUser.id,
       };
+      if (status?.can_replay_blizzard) {
+        this.canReplayBlizzard = true;
+        this.ensureBlizzardReplayMenuItem();
+      }
       if (!status?.active || !status?.should_snow) {
         return;
       }

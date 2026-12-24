@@ -67,6 +67,7 @@ module ::DiscourseWinterSnow
           weather: "light",
           should_snow: true,
           already_swept_today: false,
+          can_replay_blizzard: false,
           season_sweeps: 0,
           target_sweeps: target_sweeps,
           sweep_token: nil,
@@ -82,6 +83,8 @@ module ::DiscourseWinterSnow
       already_swept =
         already_swept_or_past_date?(dates, today_str) ||
           timezone_change_cooldown_active?(record, tz_name, now)
+      replay_blizzard =
+        can_replay_blizzard?(user, today_weather: weather, record: record, tz_name: tz_name)
 
       if already_swept
         return {
@@ -90,6 +93,7 @@ module ::DiscourseWinterSnow
           weather: weather,
           should_snow: false,
           already_swept_today: true,
+          can_replay_blizzard: replay_blizzard,
           season: season,
           season_sweeps: dates.length,
           target_sweeps: target_sweeps,
@@ -117,6 +121,7 @@ module ::DiscourseWinterSnow
         weather: weather,
         should_snow: true,
         already_swept_today: false,
+        can_replay_blizzard: replay_blizzard,
         season: season,
         season_sweeps: dates.length,
         target_sweeps: target_sweeps,
@@ -203,6 +208,8 @@ module ::DiscourseWinterSnow
             ok: true,
             already_recorded: true,
             weather: weather,
+            can_replay_blizzard:
+              can_replay_blizzard?(user, today_weather: weather, record: record, tz_name: tz_name),
             season: season,
             season_sweeps: dates.length,
             target_sweeps: target_sweeps,
@@ -213,17 +220,14 @@ module ::DiscourseWinterSnow
         dates << today_str
         blizzard_dates << today_str if weather == "blizzard" && !blizzard_dates.include?(today_str)
 
-        save_user_record(
-          user.id,
-          season,
-          {
-            "dates" => dates,
-            "blizzard_dates" => blizzard_dates,
-            "last_tz" => tz_name,
-            "last_sweep_at" => now.to_i,
-            "updated_at" => now.iso8601,
-          },
-        )
+        updated_record = {
+          "dates" => dates,
+          "blizzard_dates" => blizzard_dates,
+          "last_tz" => tz_name,
+          "last_sweep_at" => now.to_i,
+          "updated_at" => now.iso8601,
+        }
+        save_user_record(user.id, season, updated_record)
 
         granted =
           @badge_manager.grant_for_sweep!(
@@ -236,6 +240,13 @@ module ::DiscourseWinterSnow
           ok: true,
           already_recorded: false,
           weather: weather,
+          can_replay_blizzard:
+            can_replay_blizzard?(
+              user,
+              today_weather: weather,
+              record: updated_record,
+              tz_name: tz_name,
+            ),
           season: season,
           season_sweeps: dates.length,
           target_sweeps: target_sweeps,
@@ -246,6 +257,27 @@ module ::DiscourseWinterSnow
       end
     rescue JSON::ParserError
       { ok: false, reason: "invalid_token_payload" }
+    end
+
+    def can_replay_blizzard?(user, today_weather: nil, record: nil, tz_name: nil)
+      return false if user.nil? || !enabled?
+
+      resolved_tz = tz_name || resolve_timezone_for(user)
+      now = current_server_time(user, tz_name: resolved_tz)
+      today_str = now.strftime("%Y-%m-%d")
+      season = season_key(now)
+
+      weather = today_weather || weather_for(user_id: user.id, date_str: today_str, season: season)
+      return true if weather == "blizzard"
+
+      rec = record || load_user_record(user.id, season)
+      return true if Array(rec["blizzard_dates"]).any?
+
+      if @badge_manager.respond_to?(:user_has_blizzard_badge?)
+        return true if @badge_manager.user_has_blizzard_badge?(user)
+      end
+
+      false
     end
 
     def weather_for(user_id:, date_str:, season:)

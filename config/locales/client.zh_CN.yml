@@ -3,6 +3,8 @@ zh_CN:
     winter_snow:
       replay_menu_label: "再次下雪"
       replay_menu_title: "重温冬日飘雪（纯视觉效果，不计入徽章累计）"
+      replay_blizzard_menu_label: "重温暴雪"
+      replay_blizzard_menu_title: "重温稀有冬日暴雪（暴雪亲历者专属，纯视觉效果不计徽章）"
       toast_eyebrow: "❄️ 解锁冬日彩蛋徽章"
       toast_eyebrow_blizzard: "✨ 解锁 1% 稀有冬季徽章"
       toast_progress_hint: "本季已扫雪 %{current} / %{target} 天 · 累计 %{target} 天可解锁冬日守雪人"
